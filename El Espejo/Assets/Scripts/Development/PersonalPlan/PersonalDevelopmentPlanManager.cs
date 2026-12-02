@@ -69,18 +69,7 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
     private string GetLocalAssessmentID()
     {
-        string assessmentID = PlayerPrefs.GetString(LocalAssessmentIDKey, "");
-
-        if (string.IsNullOrWhiteSpace(assessmentID))
-        {
-            assessmentID = System.Guid.NewGuid().ToString();
-
-            PlayerPrefs.SetString(LocalAssessmentIDKey, assessmentID);
-
-            PlayerPrefs.Save();
-        }
-
-        return assessmentID;
+        return AssessmentIdentity.GetCurrentAssessmentID();
     }
 
     public bool TryLoadSavedPlan()

@@ -80,8 +80,12 @@ public class AssessmentUI : MonoBehaviour
 
     public bool OpenAssessmentForRole(string role)
     {
-        if (navigation == null ||
-            string.IsNullOrWhiteSpace(idTemporal))
+
+        string centralID =AssessmentIdentity.GetCurrentAssessmentID();
+
+        Debug.Log($"ID del Assessment: {idTemporal} | " + $"ID central del PPD: {centralID} | " +$"Coinciden: {idTemporal == centralID}");
+
+        if (navigation == null ||string.IsNullOrWhiteSpace(idTemporal))
         {
             Debug.LogWarning( "Faltan referencias o el ID del assessment.");
 
@@ -135,8 +139,7 @@ public class AssessmentUI : MonoBehaviour
     {
         SaveCurrentInput();
 
-        bool isLastQuestion =
-            navigation.CurrentQuestionNumber == navigation.TotalQuestions;
+        bool isLastQuestion = navigation.CurrentQuestionNumber == navigation.TotalQuestions;
 
         if (isLastQuestion)
         {
@@ -225,9 +228,7 @@ public class AssessmentUI : MonoBehaviour
         // Restaurar las puntuaciones sin disparar OnScoreChanged.
         for (int i = 0; i < scoreToggles.Length; i++)
         {
-            scoreToggles[i].SetIsOnWithoutNotify(
-                navigation.CurrentScore == i + 1
-            );
+            scoreToggles[i].SetIsOnWithoutNotify( navigation.CurrentScore == i + 1);
         }
 
         // Actualizar el texto de la puntuación.
@@ -239,8 +240,7 @@ public class AssessmentUI : MonoBehaviour
 
         nextButton.interactable = true;
 
-        bool isLastQuestion =
-    navigation.CurrentQuestionNumber == navigation.TotalQuestions;
+        bool isLastQuestion =navigation.CurrentQuestionNumber == navigation.TotalQuestions;
 
         nextButtonText.text = isLastQuestion
             ? "Finalizar evaluación"
@@ -279,8 +279,6 @@ public class AssessmentUI : MonoBehaviour
         if (mainMenuPanel != null)
             mainMenuPanel.SetActive(true);
 
-        Debug.Log(
-            "Se salió de la evaluación sin enviarla."
-        );
+        Debug.Log("Se salió de la evaluación sin enviarla.");
     }
 }
