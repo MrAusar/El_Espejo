@@ -6,6 +6,8 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
     private DevelopmentPlanBuilder planBuilder;
 
+    private DevelopmentReportBuilder reportBuilder;
+
     public PersonalDevelopmentPlanData CurrentPlan { get; private set; }
 
     [Header("Role Permissions")]
@@ -15,8 +17,9 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
     private void Awake()
     {
         planBuilder = new DevelopmentPlanBuilder();
-        CreateNewPlan();
+        reportBuilder = new DevelopmentReportBuilder();
 
+        CreateNewPlan();
         TryLoadSavedPlan();
     }
 
@@ -91,8 +94,6 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
         return true;
     }
-
-
     public bool SaveCurrentPlan()
     {
         // Verificar que exista un plan.
@@ -125,4 +126,35 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
         return saved;
     }
 
+    public bool TryGenerateDevelopmentReport(out DevelopmentReportData report)
+    {
+        report = null;
+
+        if (CurrentPlan == null)
+        {
+            Debug.LogWarning( "No existe un PPD disponible.");
+
+            return false;
+        }
+
+        if (reportBuilder == null)
+        {
+            Debug.LogWarning( "DevelopmentReportBuilder no inicializado.");
+
+            return false;
+        }
+
+        bool generated = reportBuilder.TryBuildReport(CurrentPlan,out report);
+
+        if (!generated)
+        {
+            Debug.LogWarning( "No se pudo preparar el informe de desarrollo.");
+
+            return false;
+        }
+
+        Debug.Log( "Informe de desarrollo preparado correctamente.");
+
+        return true;
+    }
 }

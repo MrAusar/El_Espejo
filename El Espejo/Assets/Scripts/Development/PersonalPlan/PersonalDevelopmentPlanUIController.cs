@@ -496,4 +496,51 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
                 : "No se pudo guardar tu progreso.";
         }
     }
+    public void VerifyDevelopmentReport()
+    {
+        if (planManager == null)
+        {
+            Debug.LogWarning( "PersonalDevelopmentPlanManager no asignado.");
+
+            return;
+        }
+
+        bool generated =planManager.TryGenerateDevelopmentReport( out DevelopmentReportData report );
+
+        if (!generated || report == null)
+        {
+            Debug.LogWarning("No se pudo generar el informe de prueba.");
+
+            return;
+        }
+
+        PersonalDevelopmentPlanData plan = planManager.CurrentPlan;
+
+        bool sameAssessment = report.assessmentID == plan.assessmentID;
+
+        bool correctTopics = report.topicResults != null && report.topicResults.Count == 13;
+
+        int reflectionCount = report.reflectionData?.responses?.Count ?? 0;
+
+        int interpretationCount = report.interpretationData?.interpretations?.Count ?? 0;
+
+        int behaviorCount = report.behaviorData?.responses?.Count ?? 0;
+
+        int priorityCount = report.prioritizationData?.selectedTopicIDs?.Count ?? 0;
+
+        Debug.Log(
+            "=== VERIFICACIÓN DEL INFORME ===\n" +
+            $"Assessment ID correcto: {sameAssessment}\n" +
+            $"Competencias: {report.topicResults.Count}/13\n" +
+            $"Reflexiones: {reflectionCount}\n" +
+            $"Interpretaciones: {interpretationCount}\n" +
+            $"Respuestas de comportamiento: {behaviorCount}\n" +
+            $"Prioridades: {priorityCount}"
+        );
+
+        if (sameAssessment && correctTopics)
+        {
+            Debug.Log( "VERIFICACIÓN BÁSICA DEL INFORME CORRECTA.");
+        }
+    }
 }

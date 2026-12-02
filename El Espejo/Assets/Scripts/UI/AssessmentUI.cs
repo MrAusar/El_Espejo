@@ -17,7 +17,6 @@ public class AssessmentUI : MonoBehaviour
     [Header("Progreso")]
     [SerializeField] private Slider progressBar;
     [SerializeField] private TMP_Text completionPercentageText;
-    [SerializeField] private string idTemporal;
 
     [Header("Respuestas")]
     [SerializeField] private Toggle[] scoreToggles;
@@ -83,17 +82,25 @@ public class AssessmentUI : MonoBehaviour
 
         string centralID =AssessmentIdentity.GetCurrentAssessmentID();
 
-        Debug.Log($"ID del Assessment: {idTemporal} | " + $"ID central del PPD: {centralID} | " +$"Coinciden: {idTemporal == centralID}");
-
-        if (navigation == null ||string.IsNullOrWhiteSpace(idTemporal))
+        if (navigation == null)
         {
-            Debug.LogWarning( "Faltan referencias o el ID del assessment.");
+            Debug.LogWarning( "AssessmentNavigation no está asignado.");
+            return false;
+        }
+
+        string assessmentID = AssessmentIdentity.GetCurrentAssessmentID();
+
+        if (string.IsNullOrWhiteSpace(assessmentID))
+        {
+            Debug.LogWarning(
+                "No se pudo obtener el identificador del assessment."
+            );
 
             return false;
         }
 
         // Iniciar la navegación con la perspectiva autorizada.
-        bool started = navigation.StartNavigation(role,idTemporal);
+        bool started = navigation.StartNavigation( role,assessmentID);
 
         if (!started)
         {
