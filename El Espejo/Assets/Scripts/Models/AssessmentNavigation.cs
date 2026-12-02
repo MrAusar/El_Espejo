@@ -16,6 +16,13 @@ public class AssessmentNavigation : MonoBehaviour
     public int CurrentScore { get; private set; }
     public string CurrentEvidence { get; private set; } = "";
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private UserSessionManager sessionManager;
+
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
     public bool IsCurrentQuestionAnswered
     {
         get
@@ -164,6 +171,30 @@ public class AssessmentNavigation : MonoBehaviour
             role != AssessmentManager_script.BossRole)
         {
             Debug.LogError("El rol indicado no es válido.");
+            return false;
+        }
+
+        if (sessionManager == null || permissionManager == null)
+        {
+            Debug.LogWarning(
+                "No están configurados los managers de permisos."
+            );
+            return false;
+        }
+
+        bool authorized =
+            role == AssessmentManager_script.ManagerRole
+                ? sessionManager.HasRole(UserRole.Manager) &&
+                  permissionManager.HasPermission(
+                      UserPermission.AnswerSelfAssessment)
+                : sessionManager.HasRole(UserRole.Boss) &&
+                  permissionManager.HasPermission(
+                      UserPermission.AnswerBossAssessment);
+
+        if (!authorized)
+        {
+            Debug.LogWarning("El usuario no tiene permiso para iniciar " +$"la evaluación: {role}");
+
             return false;
         }
 
@@ -389,8 +420,7 @@ public class AssessmentNavigation : MonoBehaviour
     {
         bool started = StartNavigation(
             AssessmentManager_script.ManagerRole,
-            "ASSESSMENT_NAVIGATION_ANSWERS_TEST"
-        );
+            "ASSESSMENT_NAVIGATION_ANSWERS_TEST");
 
         if (!started)
         {
@@ -401,10 +431,7 @@ public class AssessmentNavigation : MonoBehaviour
         bool testPassed = true;
 
         // PRUEBA 1: Responder la primera pregunta.
-        SetCurrentAnswer(
-            4,
-            "Organicé las tareas del equipo y revisé los resultados."
-        );
+        SetCurrentAnswer( 4, "Organicé las tareas del equipo y revisé los resultados." );
 
         bool savedFirst = SaveCurrentAnswer();
 
@@ -416,10 +443,7 @@ public class AssessmentNavigation : MonoBehaviour
         Debug.Log("Prueba 2 - Avance permitido: " + advanced);
 
         // PRUEBA 3: Responder la segunda pregunta.
-        SetCurrentAnswer(
-            2,
-            "Necesito mejorar la comunicación con mi equipo."
-        );
+        SetCurrentAnswer(2, "Necesito mejorar la comunicación con mi equipo.");
 
         bool savedSecond = SaveCurrentAnswer();
 
@@ -429,13 +453,9 @@ public class AssessmentNavigation : MonoBehaviour
         bool firstAnswerRestored =
             CurrentQuestionNumber == 1 &&
             CurrentScore == 4 &&
-            CurrentEvidence ==
-                "Organicé las tareas del equipo y revisé los resultados.";
+            CurrentEvidence == "Organicé las tareas del equipo y revisé los resultados.";
 
-        Debug.Log(
-            "Prueba 3 - Primera respuesta recuperada: " +
-            firstAnswerRestored
-        );
+        Debug.Log("Prueba 3 - Primera respuesta recuperada: " + firstAnswerRestored);
 
         // PRUEBA 5: Volver a la segunda pregunta.
         bool advancedAgain = NextQuestion();
@@ -443,13 +463,9 @@ public class AssessmentNavigation : MonoBehaviour
         bool secondAnswerRestored =
             CurrentQuestionNumber == 2 &&
             CurrentScore == 2 &&
-            CurrentEvidence ==
-                "Necesito mejorar la comunicación con mi equipo.";
+            CurrentEvidence =="Necesito mejorar la comunicación con mi equipo.";
 
-        Debug.Log(
-            "Prueba 4 - Segunda respuesta recuperada: " +
-            secondAnswerRestored
-        );
+        Debug.Log("Prueba 4 - Segunda respuesta recuperada: " + secondAnswerRestored);
 
         testPassed =
             savedFirst &&
@@ -462,15 +478,11 @@ public class AssessmentNavigation : MonoBehaviour
 
         if (testPassed)
         {
-            Debug.Log(
-                "PRUEBA COMPLETADA: navegación y respuestas correctas."
-            );
+            Debug.Log("PRUEBA COMPLETADA: navegación y respuestas correctas.");
         }
         else
         {
-            Debug.LogError(
-                "PRUEBA FALLIDA: revisa el guardado y la recuperación."
-            );
+            Debug.LogError( "PRUEBA FALLIDA: revisa el guardado y la recuperación.");
         }
     }
 

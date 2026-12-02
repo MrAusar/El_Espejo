@@ -26,6 +26,14 @@ public class MainMenuRoleUI : MonoBehaviour
     [SerializeField]
     private Button assessmentStatusButton;
 
+    [Header("HR Navigation")]
+    [SerializeField]
+    private Button hrChangeRoleButton;
+
+    [Header("Session Navigation")]
+    [SerializeField]
+    private Button changeRoleButton;
+
     private void OnEnable()
     {
         if (sessionManager != null)
@@ -47,6 +55,8 @@ public class MainMenuRoleUI : MonoBehaviour
     private void RefreshMenu(UserRole role)
     {
         RefreshMenu();
+
+        SetButtonVisible(changeRoleButton,sessionManager != null && sessionManager.HasActiveSession);
     }
 
     public void RefreshMenu()

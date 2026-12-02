@@ -7,6 +7,10 @@ public class PrioritizationManager : MonoBehaviour
     [SerializeField]
     private PersonalDevelopmentPlanManager planManager;
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
     public List<DevelopmentTopicSummary> GetAvailableTopics()
     {
         if (planManager == null ||
@@ -37,6 +41,13 @@ public class PrioritizationManager : MonoBehaviour
 
     public bool SetTopicPriority(string topicID, bool selected)
     {
+
+        if (permissionManager == null ||!permissionManager.HasPermission( UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning("Acceso denegado: este usuario no puede " + "modificar las prioridades del gerente." );
+
+            return false;
+        }
         if (planManager == null ||
             planManager.CurrentPlan == null ||
             planManager.CurrentPlan.prioritizationData == null)

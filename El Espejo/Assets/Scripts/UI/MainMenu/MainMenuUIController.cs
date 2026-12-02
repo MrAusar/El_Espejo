@@ -1,22 +1,16 @@
 using UnityEngine;
-using UnityEngine.UI;
+
 public class MainMenuUIController : MonoBehaviour
 {
     [Header("Panels")]
-    [SerializeField] private GameObject mainMenuPanel;
-    [SerializeField] private GameObject assessmentPanel;
-    [SerializeField] private GameObject comparisonPanel;
+    [SerializeField]
+    private GameObject mainMenuPanel;
 
-    [Header("Buttons")]
-    [SerializeField] private Button startAssessmentButton;
+    [SerializeField]
+    private GameObject assessmentPanel;
 
-    private void Awake()
-    {
-        if (startAssessmentButton != null)
-        {
-            startAssessmentButton.onClick.AddListener(OpenAssessment);
-        }
-    }
+    [SerializeField]
+    private GameObject comparisonPanel;
 
     private void Start()
     {
@@ -25,27 +19,13 @@ public class MainMenuUIController : MonoBehaviour
 
     public void ShowMainMenu()
     {
-        mainMenuPanel.SetActive(true);
+        if (mainMenuPanel != null)
+            mainMenuPanel.SetActive(true);
 
-        assessmentPanel.SetActive(false);
-        comparisonPanel.SetActive(false);
-    }
+        if (assessmentPanel != null)
+            assessmentPanel.SetActive(false);
 
-    private void OpenAssessment()
-    {
-        mainMenuPanel.SetActive(false);
-        comparisonPanel.SetActive(false);
-
-        assessmentPanel.SetActive(true);
-
-        Debug.Log("Abriendo pantalla de evaluación.");
-    }
-
-    private void OnDestroy()
-    {
-        if (startAssessmentButton != null)
-        {
-            startAssessmentButton.onClick.RemoveListener(OpenAssessment);
-        }
+        if (comparisonPanel != null)
+            comparisonPanel.SetActive(false);
     }
 }

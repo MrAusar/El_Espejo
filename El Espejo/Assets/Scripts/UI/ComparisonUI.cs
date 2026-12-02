@@ -74,6 +74,9 @@ public class ComparisonUI : MonoBehaviour
     [SerializeField] private Button viewChartButton;
     [SerializeField] private Button backToComparisonButton;
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
     private void Start()
     {
         evidencePanel.SetActive(false);
@@ -103,6 +106,12 @@ public class ComparisonUI : MonoBehaviour
 
     public void ShowComparison()
     {
+        if (permissionManager == null ||!permissionManager.HasPermission(UserPermission.ViewComparison))
+        {
+            Debug.LogWarning("Acceso denegado a la comparación.");
+
+            return;
+        }
         if (assessmentManager == null || comparisonPanel == null || statusText == null)
         {
             Debug.LogError("ComparisonUI: faltan referencias en el Inspector.");

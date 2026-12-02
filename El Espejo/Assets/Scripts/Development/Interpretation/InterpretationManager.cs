@@ -13,6 +13,10 @@ public class InterpretationManager : MonoBehaviour
     [Header("Testing")]
     [SerializeField] private string testTopicID = "P01";
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
 
     public List<InterpretationOption> GetOptionsForTopic(string topicID)
     {
@@ -80,6 +84,9 @@ public class InterpretationManager : MonoBehaviour
         string optionID,
         bool isSelected)
     {
+
+        if (!CanModifyInterpretation())
+            return false;
         if (planManager == null ||
             planManager.CurrentPlan == null ||
             planManager.CurrentPlan.interpretationData == null)
@@ -171,6 +178,10 @@ public class InterpretationManager : MonoBehaviour
         string topicID,
         string explanation)
     {
+
+        if (!CanModifyInterpretation())
+            return false;
+
         if (planManager == null ||
             planManager.CurrentPlan == null ||
             planManager.CurrentPlan.interpretationData == null)
@@ -334,6 +345,26 @@ public class InterpretationManager : MonoBehaviour
             );
         }
     }
+
+
+    private bool CanModifyInterpretation()
+    {
+        if (permissionManager == null ||
+            !permissionManager.HasPermission(
+                UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning(
+                "Acceso denegado: este usuario no puede " +
+                "modificar las interpretaciones del gerente."
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    //PRUEBAS
 
     [ContextMenu("Test / Filter All Assessment Topics")]
     private void TestFilterAllAssessmentTopics()

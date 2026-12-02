@@ -7,6 +7,9 @@ public class ReflectionManager : MonoBehaviour
     [Header("References")]
     public PersonalDevelopmentPlanManager planManager;
 
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
     [Header("Question Bank")]
     public ReflectionQuestionData questionData;
 
@@ -30,6 +33,8 @@ public class ReflectionManager : MonoBehaviour
     public ReflectionStage currentStage = ReflectionStage.Awareness;
 
     private bool isWaitingForStageTransition;
+
+
 
     public List<ReflectionQuestion> GetQuestionsForTopic( string topicID, string reflectionStage)
     {
@@ -129,7 +134,16 @@ public class ReflectionManager : MonoBehaviour
 
     public bool SaveCurrentAnswer(string answer)
     {
+
         ReflectionQuestion currentQuestion = GetCurrentQuestion();
+        if (permissionManager == null ||!permissionManager.HasPermission(UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning(
+                "Acceso denegado: este usuario no puede " +
+                "modificar las reflexiones del gerente.");
+
+            return false;
+        }
 
         if (currentQuestion == null)
         {
@@ -302,9 +316,7 @@ public class ReflectionManager : MonoBehaviour
     }
 
 
-    public List<ReflectionQuestion> GetPendingQuestionsForTopic(
-        string topicID,
-        string reflectionStage)
+    public List<ReflectionQuestion> GetPendingQuestionsForTopic(string topicID, string reflectionStage)
     {
         List<ReflectionQuestion> availableQuestions = GetQuestionsForTopic(topicID, reflectionStage);
 
@@ -485,7 +497,6 @@ public class ReflectionManager : MonoBehaviour
 
         Debug.Log($"REFLEXIÓN COMPLETA: " + IsTopicReflectionCompleted(topicID));
     }
-
     //PRUEBAS
     [ContextMenu("Test / Resume Reflection Stages")]
     private void TestResumeReflectionStages()

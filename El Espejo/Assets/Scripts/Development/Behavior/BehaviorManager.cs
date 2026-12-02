@@ -10,6 +10,9 @@ public class BehaviorManager : MonoBehaviour
     [Header("Behavior Questions")]
     public BehaviorQuestionData questionData =new BehaviorQuestionData();
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
     public List<BehaviorQuestion> GetQuestionsForTopic(string topicID)
     {
         List<BehaviorQuestion> availableQuestions =
@@ -78,6 +81,13 @@ public class BehaviorManager : MonoBehaviour
         string selectedOptionID,
         string writtenResponse = "")
     {
+
+        if (permissionManager == null ||!permissionManager.HasPermission( UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning( "Acceso denegado: este usuario no puede " + "modificar las respuestas de comportamiento.");
+
+            return false;
+        }
         if (planManager == null ||
             planManager.CurrentPlan == null ||
             planManager.CurrentPlan.behaviorData == null)

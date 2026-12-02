@@ -33,18 +33,25 @@ public class AssessmentUI : MonoBehaviour
     [SerializeField] private GameObject completionPanel;
     [SerializeField] private GameObject assessmentPanel;
 
-    [Header("Participante")]
+    [Header("Exit Assessment")]
     [SerializeField]
-    private ParticipantRoleMode participantRole = ParticipantRoleMode.Manager;
+    private GameObject mainMenuPanel;
 
-    public enum ParticipantRoleMode
-    {
-        Manager,
-        Boss
-    }
+    [SerializeField]
+    private GameObject exitConfirmationPanel;
+
+    [SerializeField]
+    private Button exitAssessmentButton;
+
+    [SerializeField]
+    private Button confirmExitButton;
+
+    [SerializeField]
+    private Button cancelExitButton;
+
     private void Start()
     {
-        // Conectar los botones.
+        // Conectar los botones de navegación.
         previousButton.onClick.AddListener(OnPreviousClicked);
         nextButton.onClick.AddListener(OnNextClicked);
 
@@ -52,35 +59,63 @@ public class AssessmentUI : MonoBehaviour
         for (int i = 0; i < scoreToggles.Length; i++)
         {
             int score = i + 1;
-            scoreToggles[i].onValueChanged.AddListener(isOn => OnScoreChanged(score, isOn));
+
+            scoreToggles[i].onValueChanged.AddListener(
+                isOn => OnScoreChanged(score, isOn));
         }
 
-        // Iniciar una evaluación de prueba para el gerente.
-        bool started = navigation.StartNavigation(AssessmentManager_script.ManagerRole, idTemporal);
+        // Ya no iniciamos automáticamente el cuestionario.
+        // El acceso se realizará desde el selector de roles.
 
-        string role = participantRole == ParticipantRoleMode.Manager
-            ? AssessmentManager_script.ManagerRole
-            : AssessmentManager_script.BossRole;
+        if (exitAssessmentButton != null)
+            exitAssessmentButton.onClick.AddListener(ShowExitConfirmation);
 
-        navigation.StartNavigation(role, idTemporal);
+        if (confirmExitButton != null)
+            confirmExitButton.onClick.AddListener(ConfirmExitAssessment);
+
+        if (cancelExitButton != null)
+            cancelExitButton.onClick.AddListener(CancelExitAssessment);
+    }
 
 
+    public bool OpenAssessmentForRole(string role)
+    {
+        if (navigation == null ||
+            string.IsNullOrWhiteSpace(idTemporal))
+        {
+            Debug.LogWarning( "Faltan referencias o el ID del assessment.");
 
+            return false;
+        }
+
+        // Iniciar la navegación con la perspectiva autorizada.
+        bool started = navigation.StartNavigation(role,idTemporal);
+
+        if (!started)
+        {
+            Debug.LogWarning( $"No se pudo iniciar la evaluación para: {role}");
+
+            return false;
+        }
+
+        // Comprobar si la evaluación ya fue enviada.
         if (navigation.CurrentRoleIsSubmitted())
         {
             assessmentPanel.SetActive(false);
             completionPanel.SetActive(true);
         }
-
-        if (!started)
+        else
         {
-            ShowFeedback("No se pudo iniciar la evaluación. Revisa las referencias.");
-            return;
+            completionPanel.SetActive(false);
+            assessmentPanel.SetActive(true);
+
+            RefreshUI();
         }
 
-        RefreshUI();
-    }
+        Debug.Log($"Interfaz de evaluación preparada para: {role}");
 
+        return true;
+    }
 
     private void OnScoreChanged(int score, bool isOn)
     {
@@ -219,5 +254,33 @@ public class AssessmentUI : MonoBehaviour
     {
         if (feedbackText != null)
             feedbackText.text = message;
+    }
+
+    private void ShowExitConfirmation()
+    {
+        if (exitConfirmationPanel != null)
+            exitConfirmationPanel.SetActive(true);
+    }
+
+    private void CancelExitAssessment()
+    {
+        if (exitConfirmationPanel != null)
+            exitConfirmationPanel.SetActive(false);
+    }
+
+    private void ConfirmExitAssessment()
+    {
+        if (exitConfirmationPanel != null)
+            exitConfirmationPanel.SetActive(false);
+
+        if (assessmentPanel != null)
+            assessmentPanel.SetActive(false);
+
+        if (mainMenuPanel != null)
+            mainMenuPanel.SetActive(true);
+
+        Debug.Log(
+            "Se salió de la evaluación sin enviarla."
+        );
     }
 }

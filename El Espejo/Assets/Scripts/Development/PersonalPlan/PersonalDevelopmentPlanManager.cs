@@ -8,6 +8,10 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
     public PersonalDevelopmentPlanData CurrentPlan { get; private set; }
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
     private void Awake()
     {
         planBuilder = new DevelopmentPlanBuilder();
@@ -98,19 +102,38 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
         return true;
     }
+
+
     public bool SaveCurrentPlan()
     {
+        // Verificar que exista un plan.
         if (CurrentPlan == null)
         {
-            Debug.LogWarning(
-                "No existe un PPD para guardar."
-            );
+            Debug.LogWarning( "No existe un PPD para guardar.");
 
             return false;
         }
 
-        return PersonalDevelopmentPlanStorage.Save(
-            CurrentPlan
-        );
+        // Verificar que el usuario pueda modificar
+        // su Plan Personal de Desarrollo.
+        if (permissionManager == null ||
+            !permissionManager.HasPermission(
+                UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning( "Acceso denegado: el usuario no tiene " + "permiso para modificar el PPD.");
+
+            return false;
+        }
+
+        // Guardar únicamente si tiene autorización.
+        bool saved = PersonalDevelopmentPlanStorage.Save( CurrentPlan);
+
+        if (saved)
+        {
+            Debug.Log( "PPD guardado por el usuario autorizado.");
+        }
+
+        return saved;
     }
+
 }

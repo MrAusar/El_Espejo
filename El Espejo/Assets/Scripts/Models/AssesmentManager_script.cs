@@ -63,6 +63,13 @@ public class AssessmentManager_script : MonoBehaviour
         public RequiredLevelStatus requiredLevelStatus;
     }
 
+    [Header("Role Permissions")]
+    [SerializeField]
+    private UserSessionManager sessionManager;
+
+    [SerializeField]
+    private RolePermissionManager permissionManager;
+
     public void InitializeAssessment(string assessmentID)
     {
         IsInitialized = false;
@@ -131,6 +138,13 @@ public class AssessmentManager_script : MonoBehaviour
     {
         if (!IsInitialized)
             return false;
+
+        if (!CanModifyAssessment(role))
+        {
+            Debug.LogWarning( $"Acceso denegado al guardar respuestas de: {role}");
+
+            return false;
+        }
 
         AssesmentResponses participant = GetResponses(role);
 
@@ -288,10 +302,7 @@ public class AssessmentManager_script : MonoBehaviour
             if (!calculated)
             {
                 results.Clear();
-                Debug.LogWarning(
-                    "Faltan respuestas para calcular la competencia: " +
-                    topic.title
-                );
+                Debug.LogWarning("Faltan respuestas para calcular la competencia: " +topic.title );
                 return false;
             }
 
@@ -395,6 +406,13 @@ public class AssessmentManager_script : MonoBehaviour
 
     public bool TrySubmitAssessment(string role)
     {
+
+        if (!CanModifyAssessment(role))
+        {
+            Debug.LogWarning( $"Acceso denegado al enviar evaluación de: {role}");
+
+            return false;
+        }
         if (!IsInitialized)
             return false;
 
@@ -541,6 +559,36 @@ public class AssessmentManager_script : MonoBehaviour
         else
         {
             comparison.requiredLevelStatus = RequiredLevelStatus.BothMeetRequiredLevel;
+        }
+    }
+
+    private bool CanModifyAssessment(string role)
+    {
+        if (sessionManager == null || permissionManager == null)
+        {
+            Debug.LogWarning(
+                "No están configurados los managers de permisos."
+            );
+
+            return false;
+        }
+
+        switch (role)
+        {
+            case ManagerRole:
+                return sessionManager.HasRole(UserRole.Manager) &&
+                       permissionManager.HasPermission(
+                           UserPermission.AnswerSelfAssessment
+                       );
+
+            case BossRole:
+                return sessionManager.HasRole(UserRole.Boss) &&
+                       permissionManager.HasPermission(
+                           UserPermission.AnswerBossAssessment
+                       );
+
+            default:
+                return false;
         }
     }
 } 

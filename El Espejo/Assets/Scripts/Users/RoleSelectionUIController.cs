@@ -58,8 +58,16 @@ public class RoleSelectionUIController : MonoBehaviour
 
     public void OpenRoleSelection()
     {
-        if (roleSelectionPanel == null)
+        if (roleSelectionPanel == null || sessionManager == null)
+        {
+            Debug.LogWarning( "Faltan referencias para cambiar de perfil.");
             return;
+        }
+
+        if (sessionManager.HasActiveSession)
+        {
+            sessionManager.EndSession();
+        }
 
         if (feedbackText != null)
             feedbackText.text = "";
@@ -68,8 +76,9 @@ public class RoleSelectionUIController : MonoBehaviour
             mainMenuPanel.SetActive(false);
 
         roleSelectionPanel.SetActive(true);
-    }
 
+        Debug.Log("Selector de perfiles abierto.");
+    }
     private void SelectManager()
     {
         SelectRole(UserRole.Manager);

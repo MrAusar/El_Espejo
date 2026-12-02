@@ -75,7 +75,9 @@ public class DevelopmentNavigationUI : MonoBehaviour
     [SerializeField]
     private Button openPersonalPlanButton;
 
-
+    [Header("Role Permissions")]
+    [SerializeField]
+    private RolePermissionManager permissionManager;
     private void Awake()
     {
         refreshButton.onClick.AddListener(RefreshTopics);
@@ -225,6 +227,13 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
     public void OpenDevelopmentNavigation()
     {
+
+        if (permissionManager == null || !permissionManager.HasPermission(UserPermission.AccessDevelopment))
+        {
+            Debug.LogWarning( "Acceso denegado: el usuario no tiene " + "permiso para acceder a Mi desarrollo.");
+
+            return;
+        }
         if (planManager == null || planManager.assessmentManager == null)
         {
             Debug.LogWarning( "No hay un AssessmentManager configurado.");
@@ -328,6 +337,13 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
     private void OpenPersonalPlan()
     {
+
+        if (permissionManager == null ||!permissionManager.HasPermission( UserPermission.ViewPersonalPlan))
+        {
+            Debug.LogWarning("Acceso denegado al Plan Personal de Desarrollo.");
+
+            return;
+        }
         if (personalPlanUI == null)
         {
             Debug.LogWarning( "PersonalDevelopmentPlanUIController no asignado.");
