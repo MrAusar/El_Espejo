@@ -53,6 +53,74 @@ public class DevelopmentReportBuilder
         return true;
     }
 
+    public bool TryAddAssessmentResponses(
+    DevelopmentReportData report)
+    {
+        if (report == null ||
+            string.IsNullOrWhiteSpace(report.assessmentID))
+        {
+            Debug.LogWarning(
+                "Informe o Assessment ID no válido."
+            );
+
+            return false;
+        }
+
+        AssesmentResponses manager =
+            AssessmentLocalStorage.Load(
+                report.assessmentID,
+                AssessmentManager_script.ManagerRole
+            );
+
+        AssesmentResponses boss =
+            AssessmentLocalStorage.Load(
+                report.assessmentID,
+                AssessmentManager_script.BossRole
+            );
+
+        if (!IsValidAssessment(
+                manager,
+                report.assessmentID,
+                AssessmentManager_script.ManagerRole) ||
+            !IsValidAssessment(
+                boss,
+                report.assessmentID,
+                AssessmentManager_script.BossRole))
+        {
+            Debug.LogWarning(
+                "No se encontraron evaluaciones completas " +
+                "para ambos participantes."
+            );
+
+            return false;
+        }
+
+        // Crear copias independientes.
+        AssesmentResponses managerCopy =
+            CloneData(manager);
+
+        AssesmentResponses bossCopy =
+            CloneData(boss);
+
+        // Asignarlas solo después de validar ambas.
+        report.managerResponses = managerCopy;
+        report.bossResponses = bossCopy;
+
+        return true;
+    }
+
+    private bool IsValidAssessment(
+        AssesmentResponses data,
+        string expectedID,
+        string expectedRole)
+    {
+        return data != null &&
+               data.assesmentID == expectedID &&
+               data.participantRole == expectedRole &&
+               data.isSubmitted &&
+               data.responses != null &&
+               data.responses.Count == 65;
+    }
     private T CloneData<T>(T original)
         where T : class
     {

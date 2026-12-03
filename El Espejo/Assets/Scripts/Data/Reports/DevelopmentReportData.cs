@@ -14,4 +14,7 @@ public class DevelopmentReportData
     public InterpretationData interpretationData;
     public BehaviorData behaviorData;
     public PrioritizationData prioritizationData;
+
+    public AssesmentResponses managerResponses;
+    public AssesmentResponses bossResponses;
 }

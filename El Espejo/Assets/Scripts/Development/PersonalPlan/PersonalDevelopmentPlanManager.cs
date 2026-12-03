@@ -155,6 +155,28 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
         Debug.Log( "Informe de desarrollo preparado correctamente.");
 
+        bool responsesAdded = reportBuilder.TryAddAssessmentResponses(report);
+
+        if (!responsesAdded)
+        {
+            Debug.LogWarning( "No se pudieron incorporar las respuestas " + "de ambos participantes.");
+
+            report = null;
+            return false;
+        }
+
+        bool validReport = DevelopmentReportValidator.ValidateReport(report);
+
+        if (!validReport)
+        {
+            Debug.LogWarning("El informe contiene datos inconsistentes.");
+
+            report = null;
+            return false;
+        }
+
         return true;
     }
+
+
 }

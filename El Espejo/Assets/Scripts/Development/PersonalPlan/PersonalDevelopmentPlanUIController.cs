@@ -3,6 +3,7 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using static AssessmentManager_script;
 
 public class PersonalDevelopmentPlanUIController : MonoBehaviour
 {
@@ -67,6 +68,9 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
     [Header("Save")]
     [SerializeField]
     private Button savePlanButton;
+
+    [SerializeField]
+    private AssessmentManager_script assessmentManager;
 
     private void Awake()
     {
@@ -542,5 +546,409 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
         {
             Debug.Log( "VERIFICACIÓN BÁSICA DEL INFORME CORRECTA.");
         }
+    }
+
+    public void VerifyReportIndependence()
+    {
+        if (planManager == null ||
+            planManager.CurrentPlan == null)
+        {
+            Debug.LogWarning("No existe un PPD disponible.");
+            return;
+        }
+
+        if (!planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning("No se pudo generar el informe.");
+            return;
+        }
+
+        PersonalDevelopmentPlanData original =
+            planManager.CurrentPlan;
+
+        bool topicsIndependent =
+            !ReferenceEquals(
+                original.topicResults,
+                report.topicResults
+            );
+
+        bool reflectionsIndependent =
+            !ReferenceEquals(
+                original.reflectionData,
+                report.reflectionData
+            );
+
+        bool interpretationsIndependent =
+            !ReferenceEquals(
+                original.interpretationData,
+                report.interpretationData
+            );
+
+        bool behaviorsIndependent =
+            !ReferenceEquals(
+                original.behaviorData,
+                report.behaviorData
+            );
+
+        bool prioritiesIndependent =
+            !ReferenceEquals(
+                original.prioritizationData,
+                report.prioritizationData
+            );
+
+        bool passed =
+            topicsIndependent &&
+            reflectionsIndependent &&
+            interpretationsIndependent &&
+            behaviorsIndependent &&
+            prioritiesIndependent;
+
+        Debug.Log(
+            "=== INDEPENDENCIA DEL INFORME ===\n" +
+            $"Competencias independientes: {topicsIndependent}\n" +
+            $"Reflexiones independientes: {reflectionsIndependent}\n" +
+            $"Interpretaciones independientes: {interpretationsIndependent}\n" +
+            $"Comportamientos independientes: {behaviorsIndependent}\n" +
+            $"Prioridades independientes: {prioritiesIndependent}\n" +
+            $"Resultado: {(passed ? "CORRECTO" : "FALLIDO")}"
+        );
+    }
+
+    public void VerifyAssessmentReport()
+    {
+        if (planManager == null)
+        {
+            Debug.LogWarning(
+                "No se asignó PersonalDevelopmentPlanManager."
+            );
+            return;
+        }
+
+        if (!planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning(
+                "No se pudo construir el informe completo."
+            );
+            return;
+        }
+
+        int managerCount =
+            report.managerResponses.responses.Count;
+
+        int bossCount =
+            report.bossResponses.responses.Count;
+
+        bool correctID =
+            report.managerResponses.assesmentID ==
+            report.assessmentID &&
+            report.bossResponses.assesmentID ==
+            report.assessmentID;
+
+        bool correctCount =
+            managerCount == 65 &&
+            bossCount == 65;
+
+        bool independent =
+            !ReferenceEquals(
+                report.managerResponses,
+                report.bossResponses
+            );
+
+        bool passed =
+            correctID &&
+            correctCount &&
+            independent;
+
+        Debug.Log(
+            "=== INFORME COMPLETO ===\n" +
+            $"Assessment ID correcto: {correctID}\n" +
+            $"Respuestas gerente: {managerCount}/65\n" +
+            $"Respuestas jefe: {bossCount}/65\n" +
+            $"Conjuntos independientes: {independent}\n" +
+            $"Resultado: {(passed ? "CORRECTO" : "FALLIDO")}"
+        );
+    }
+
+    public void VerifyExportRows()
+    {
+        if (planManager == null || assessmentManager == null)
+        {
+            Debug.LogWarning( "Faltan referencias de PlanManager o AssessmentManager." );
+            return;
+        }
+
+        if (!planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning("No se pudo obtener el informe.");
+            return;
+        }
+
+        if (assessmentManager.assessmentData == null)
+        {
+            Debug.LogWarning( "No se encontraron los datos de competencias y preguntas.");
+            return;
+        }
+
+        // Generar las filas completas de ambos participantes.
+        var managerRows =
+            AssessmentExportBuilder.BuildRows(
+                report.managerResponses,
+                assessmentManager.assessmentData
+            );
+
+        var bossRows =
+            AssessmentExportBuilder.BuildRows(
+                report.bossResponses,
+                assessmentManager.assessmentData
+            );
+
+        // Comprobar que existen las 65 filas por participante.
+        bool correctCount =
+            managerRows.Count == 65 &&
+            bossRows.Count == 65;
+
+        Debug.Log(
+            "=== FILAS PARA EXPORTACIÓN ===\n" +
+            $"Gerente: {managerRows.Count}/65\n" +
+            $"Jefe: {bossRows.Count}/65\n" +
+            $"Resultado: {(correctCount ? "CORRECTO" : "FALLIDO")}"
+        );
+
+        // Mostrar los datos de la primera fila para verificar
+        // que se relacionaron correctamente con AssessmentData.
+        if (managerRows.Count > 0)
+        {
+            AssessmentExportRow first = managerRows[0];
+
+            Debug.Log(
+                "=== PRIMERA FILA EXPORTABLE ===\n" +
+                $"Competencia: {first.topicID} - {first.topicTitle}\n" +
+                $"Pregunta: {first.questionID}\n" +
+                $"Texto: {first.questionText}\n" +
+                $"Nivel requerido: {first.requiredLevel}\n" +
+                $"Calificación: {first.score}\n" +
+                $"Evidencia disponible: {!string.IsNullOrEmpty(first.evidence)}"
+            );
+        }
+    }
+
+    public void VerifyComparisonExport()
+    {
+        if (assessmentManager == null)
+        {
+            Debug.LogWarning(
+                "AssessmentManager no está asignado."
+            );
+            return;
+        }
+
+        if (!assessmentManager.TryCompareManagerAndBoss(
+                out List<TopicComparisonResult> comparisons))
+        {
+            Debug.LogWarning(
+                "No se pudieron obtener las comparaciones."
+            );
+            return;
+        }
+
+        List<ComparisonExportRow> rows =
+            ComparisonExportBuilder.BuildRows(comparisons);
+
+        bool correctCount = rows.Count == 13;
+
+        Debug.Log(
+            "=== RESUMEN EXPORTABLE ===\n" +
+            $"Competencias: {rows.Count}/13\n" +
+            $"Resultado: {(correctCount ? "CORRECTO" : "FALLIDO")}"
+        );
+
+        if (rows.Count > 0)
+        {
+            ComparisonExportRow first = rows[0];
+
+            Debug.Log(
+                "=== PRIMERA COMPETENCIA ===\n" +
+                $"Competencia: {first.topicID} - {first.topicTitle}\n" +
+                $"Promedio gerente: {first.managerAverage:F1}\n" +
+                $"Promedio jefe: {first.bossAverage:F1}\n" +
+                $"Nivel requerido: {first.requiredLevel:F1}\n" +
+                $"Diferencia de percepción: {first.perceptionDifference:F1}\n" +
+                $"Clasificación: {first.perceptionAlignment}\n" +
+                $"Estado requerido: {first.requiredLevelStatus}"
+            );
+        }
+    }
+
+    public void VerifyDevelopmentAnalysisExport()
+    {
+        if (planManager == null)
+        {
+            Debug.LogWarning(
+                "PersonalDevelopmentPlanManager no asignado."
+            );
+            return;
+        }
+
+        if (!planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning(
+                "No se pudo generar el informe."
+            );
+            return;
+        }
+
+        bool generated =
+            DevelopmentAnalysisExportBuilder.TryBuild(
+                report,
+                out DevelopmentAnalysisExportData exportData
+            );
+
+        if (!generated || exportData == null)
+        {
+            Debug.LogWarning(
+                "No se pudo preparar el análisis exportable."
+            );
+            return;
+        }
+
+        bool sameID =
+            exportData.assessmentID == report.assessmentID;
+
+        bool correctReflections =
+            exportData.reflections.Count ==
+            report.reflectionData.responses.Count;
+
+        bool correctInterpretations =
+            exportData.interpretations.Count ==
+            report.interpretationData.interpretations.Count;
+
+        bool correctBehaviors =
+            exportData.behaviors.Count ==
+            report.behaviorData.responses.Count;
+
+        bool passed =
+            sameID &&
+            correctReflections &&
+            correctInterpretations &&
+            correctBehaviors;
+
+        Debug.Log(
+            "=== ANÁLISIS EXPORTABLE ===\n" +
+            $"Assessment ID correcto: {sameID}\n" +
+            $"Reflexiones: {exportData.reflections.Count}\n" +
+            $"Interpretaciones: {exportData.interpretations.Count}\n" +
+            $"Comportamientos: {exportData.behaviors.Count}\n" +
+            $"Resultado: {(passed ? "CORRECTO" : "FALLIDO")}"
+        );
+    }
+
+    public void VerifyDevelopmentPlanExport()
+    {
+        if (planManager == null ||
+            !planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning(
+                "No se pudo generar el informe."
+            );
+            return;
+        }
+
+        bool generated = DevelopmentPlanExportBuilder.TryBuild(
+            report,
+            out DevelopmentPlanExportData exportData
+        );
+
+        if (!generated || exportData == null)
+        {
+            Debug.LogWarning(
+                "No se pudo preparar el PPD exportable."
+            );
+            return;
+        }
+
+        int originalCount =
+            report.prioritizationData.selectedTopicIDs.Count;
+
+        int exportedCount =
+            exportData.priorities.Count;
+
+        bool sameID =
+            exportData.assessmentID == report.assessmentID;
+
+        bool correctCount =
+            originalCount == exportedCount &&
+            exportedCount >= 1 &&
+            exportedCount <= PrioritizationData.MaxPriorities;
+
+        Debug.Log(
+            "=== PPD EXPORTABLE ===\n" +
+            $"Assessment ID correcto: {sameID}\n" +
+            $"Prioridades originales: {originalCount}\n" +
+            $"Prioridades exportables: {exportedCount}\n" +
+            $"Resultado: {(sameID && correctCount ? "CORRECTO" : "FALLIDO")}"
+        );
+
+        foreach (DevelopmentPriorityExportRow priority
+                 in exportData.priorities)
+        {
+            Debug.Log(
+                $"Prioridad {priority.position}: " +
+                $"{priority.topicID} - {priority.topicTitle}"
+            );
+        }
+    }
+
+    public void VerifyExcelWorkbook()
+    {
+        if (planManager == null || assessmentManager == null)
+        {
+            Debug.LogWarning("Faltan referencias.");
+            return;
+        }
+
+        if (!planManager.TryGenerateDevelopmentReport(
+                out DevelopmentReportData report))
+        {
+            Debug.LogWarning("No se pudo generar el informe.");
+            return;
+        }
+
+        if (!assessmentManager.TryCompareManagerAndBoss(
+                out List<TopicComparisonResult> comparisons))
+        {
+            Debug.LogWarning("No se pudieron comparar las evaluaciones.");
+            return;
+        }
+
+        bool generated = ExcelWorkbookBuilder.TryBuild(
+            report,
+            assessmentManager.assessmentData,
+            comparisons,
+            out ExcelWorkbookData workbook
+        );
+
+        if (!generated)
+        {
+            Debug.LogWarning("No se pudo preparar el libro Excel.");
+            return;
+        }
+
+        Debug.Log(
+            "=== LIBRO EXCEL ===\n" +
+            $"Assessment ID: {workbook.assessmentID}\n" +
+            $"Resumen: {workbook.summary.Count}/13\n" +
+            $"Gerente: {workbook.managerRows.Count}/65\n" +
+            $"Jefe: {workbook.bossRows.Count}/65\n" +
+            $"Reflexiones: {workbook.analysis.reflections.Count}\n" +
+            $"Interpretaciones: {workbook.analysis.interpretations.Count}\n" +
+            $"Comportamientos: {workbook.analysis.behaviors.Count}\n" +
+            $"Prioridades: {workbook.developmentPlan.priorities.Count}\n" +
+            "LIBRO PREPARADO CORRECTAMENTE"
+        );
     }
 }
