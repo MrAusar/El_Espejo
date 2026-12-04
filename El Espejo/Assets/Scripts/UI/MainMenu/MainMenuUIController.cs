@@ -12,6 +12,8 @@ public class MainMenuUIController : MonoBehaviour
     [SerializeField]
     private GameObject comparisonPanel;
 
+    public GameObject MenuPanel => mainMenuPanel;
+
     private void Start()
     {
         ShowMainMenu();

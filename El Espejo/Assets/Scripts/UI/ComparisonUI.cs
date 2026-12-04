@@ -77,8 +77,18 @@ public class ComparisonUI : MonoBehaviour
     [Header("Role Permissions")]
     [SerializeField]
     private RolePermissionManager permissionManager;
+    private GameObject returnMenuPanel;
+    private const string CompletionCardPath = "CompletionContentContainer/CompletionCard";
+
     private void Start()
     {
+        var backButton = completionPanel.transform
+            .Find(CompletionCardPath + "/CompletionActionsContainer/BackToMainMenuButton")
+            ?.GetComponent<Button>();
+        var menu = FindFirstObjectByType<MainMenuUIController>();
+        if (backButton != null && menu != null)
+            backButton.onClick.AddListener(menu.ShowMainMenu);
+
         evidencePanel.SetActive(false);
 
         closeEvidenceButton.onClick.AddListener(HideEvidence);
@@ -106,6 +116,11 @@ public class ComparisonUI : MonoBehaviour
 
     public void ShowComparison()
     {
+        ShowComparisonFromMenu(null, null);
+    }
+
+    public void ShowComparisonFromMenu(GameObject menuPanel, TMP_Text menuFeedback)
+    {
         if (permissionManager == null ||!permissionManager.HasPermission(UserPermission.ViewComparison))
         {
             Debug.LogWarning("Acceso denegado a la comparación.");
@@ -120,6 +135,14 @@ public class ComparisonUI : MonoBehaviour
 
         if (!assessmentManager.TryCompareManagerAndBoss(out var comparisons))
         {
+            if (menuPanel != null)
+            {
+                if (menuFeedback != null)
+                    menuFeedback.text = "No hay resultados completos para comparar.";
+                return;
+            }
+
+            returnMenuPanel = null;
             statusText.text = "La comparación estará disponible cuando " + "ambas evaluaciones estén finalizadas.";
 
             comparisonPanel.SetActive(true);
@@ -139,6 +162,10 @@ public class ComparisonUI : MonoBehaviour
 
         RefreshCompetencyList();
 
+        returnMenuPanel = menuPanel;
+        if (menuPanel != null)
+            menuPanel.SetActive(false);
+
         comparisonPanel.SetActive(true);
         completionPanel.SetActive(false);
     }
@@ -149,8 +176,35 @@ public class ComparisonUI : MonoBehaviour
         if (comparisonPanel != null)
         {
             comparisonPanel.SetActive(false);
-            completionPanel.SetActive(true);
+            if (returnMenuPanel != null)
+            {
+                returnMenuPanel.SetActive(true);
+                returnMenuPanel = null;
+            }
+            else
+            {
+                ShowCompletion();
+            }
         }
+    }
+
+    public void ShowCompletion()
+    {
+        var card = completionPanel.transform.Find(CompletionCardPath);
+        if (card != null)
+        {
+            var session = FindFirstObjectByType<UserSessionManager>();
+            bool hasSession = session != null && session.HasActiveSession;
+            bool canCompare = session != null && session.HasRole(UserRole.Manager)
+                && permissionManager != null && permissionManager.HasPermission(UserPermission.ViewComparison);
+            bool bothSubmitted = assessmentManager != null && assessmentManager.AreBothAssessmentsSubmitted();
+
+            card.Find("CompletionActionsContainer/OpenComparisonButton")?.gameObject.SetActive(canCompare && bothSubmitted);
+            card.Find("CompletionActionsContainer/RegresarAlSelectorDeRolBitton")?.gameObject.SetActive(hasSession);
+            card.Find("StatusContainer/ComparisonPendingText")?.gameObject.SetActive(canCompare && !bothSubmitted);
+        }
+
+        completionPanel.SetActive(true);
     }
 
 

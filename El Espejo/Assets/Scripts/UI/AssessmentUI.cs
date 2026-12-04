@@ -23,6 +23,10 @@ public class AssessmentUI : MonoBehaviour
     [SerializeField] private TMP_Text scoreLabel;
     [SerializeField] private TMP_InputField evidenceInput;
 
+    private static readonly Color32 UnselectedScoreColor = new Color32(212, 227, 239, 255);
+    private static readonly Color32 SelectedScoreColor = new Color32(9, 21, 33, 255);
+    private ToggleGroup ScoreGroup => scoreToggles[0].group;
+
     [Header("Navegación")]
     [SerializeField] private Button previousButton;
     [SerializeField] private Button nextButton;
@@ -113,11 +117,12 @@ public class AssessmentUI : MonoBehaviour
         if (navigation.CurrentRoleIsSubmitted())
         {
             assessmentPanel.SetActive(false);
-            completionPanel.SetActive(true);
+            ShowCompletion();
         }
         else
         {
             completionPanel.SetActive(false);
+            ScoreGroup.allowSwitchOff = true;
             assessmentPanel.SetActive(true);
 
             RefreshUI();
@@ -134,9 +139,10 @@ public class AssessmentUI : MonoBehaviour
         if (!isOn)
             return;
 
+        ScoreGroup.allowSwitchOff = false;
         navigation.SetCurrentAnswer(score, evidenceInput.text);
 
-        scoreLabel.text = $"Calificación seleccionada: {score}";
+        UpdateScoreDisplay(score);
 
         ShowFeedback("");
     }
@@ -153,7 +159,7 @@ public class AssessmentUI : MonoBehaviour
             if (navigation.TrySubmitCurrentAssessment())
             {
                 assessmentPanel.SetActive(false);
-                completionPanel.SetActive(true);
+                ShowCompletion();
             }
             else
             {
@@ -173,6 +179,15 @@ public class AssessmentUI : MonoBehaviour
         }
     }
 
+
+    private void ShowCompletion()
+    {
+        var comparison = FindFirstObjectByType<ComparisonUI>();
+        if (comparison != null)
+            comparison.ShowCompletion();
+        else
+            completionPanel.SetActive(true);
+    }
 
     private void OnPreviousClicked()
     {
@@ -232,16 +247,7 @@ public class AssessmentUI : MonoBehaviour
         // Primero restaurar la evidencia de la pregunta actual.
         evidenceInput.SetTextWithoutNotify(navigation.CurrentEvidence);
 
-        // Restaurar las puntuaciones sin disparar OnScoreChanged.
-        for (int i = 0; i < scoreToggles.Length; i++)
-        {
-            scoreToggles[i].SetIsOnWithoutNotify( navigation.CurrentScore == i + 1);
-        }
-
-        // Actualizar el texto de la puntuación.
-        scoreLabel.text = navigation.CurrentScore > 0
-            ? $"Calificación seleccionada: {navigation.CurrentScore}"
-            : "Selecciona una calificación del 1 al 5";
+        RestoreScoreSelection(navigation.CurrentScore);
 
         previousButton.interactable = navigation.CurrentQuestionNumber > 1;
 
@@ -254,6 +260,36 @@ public class AssessmentUI : MonoBehaviour
             : "Siguiente";
 
         ShowFeedback("");
+    }
+
+    private void RestoreScoreSelection(int score)
+    {
+        ToggleGroup group = ScoreGroup;
+        group.allowSwitchOff = true;
+        group.SetAllTogglesOff(false);
+
+        bool hasScore = score >= 1 && score <= scoreToggles.Length;
+        if (hasScore)
+        {
+            scoreToggles[score - 1].SetIsOnWithoutNotify(true);
+            group.allowSwitchOff = false;
+        }
+
+        UpdateScoreDisplay(hasScore ? score : 0);
+    }
+
+    private void UpdateScoreDisplay(int score)
+    {
+        scoreLabel.text = score > 0
+            ? $"Calificación seleccionada: {score}"
+            : "Selecciona una calificación del 1 al 5";
+
+        foreach (Toggle toggle in scoreToggles)
+        {
+            Text label = toggle.GetComponentInChildren<Text>(true);
+            if (label != null)
+                label.color = toggle.isOn ? SelectedScoreColor : UnselectedScoreColor;
+        }
     }
 
 

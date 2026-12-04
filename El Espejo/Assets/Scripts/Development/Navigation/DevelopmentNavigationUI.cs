@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 public class DevelopmentNavigationUI : MonoBehaviour
@@ -78,8 +81,21 @@ public class DevelopmentNavigationUI : MonoBehaviour
     [Header("Role Permissions")]
     [SerializeField]
     private RolePermissionManager permissionManager;
+    private GameObject mainMenuPanel;
+    private GameObject returnMenuPanel;
+    private Button backToMainMenuButton;
+    private InputAction cancelAction;
+
     private void Awake()
     {
+        var menuController = transform.parent != null
+            ? transform.parent.GetComponentInChildren<MainMenuUIController>(true)
+            : null;
+        mainMenuPanel = menuController != null ? menuController.MenuPanel : null;
+        Transform backButton = navigationPanel.transform.Find("BackToMainMenuButton");
+        if (backButton != null)
+            backToMainMenuButton = backButton.GetComponent<Button>();
+
         refreshButton.onClick.AddListener(RefreshTopics);
         openButton.onClick.AddListener(OpenSelectedTopic);
 
@@ -103,6 +119,13 @@ public class DevelopmentNavigationUI : MonoBehaviour
     {
         navigationPanel.SetActive(false);
 
+        var inputModule = EventSystem.current != null
+            ? EventSystem.current.GetComponent<InputSystemUIInputModule>()
+            : null;
+        cancelAction = inputModule != null ? inputModule.cancel?.action : null;
+        if (cancelAction != null)
+            cancelAction.performed += HandleCancel;
+
         if (interpretationUI != null)
         {
             interpretationUI.OnInterpretationCompleted += HandleInterpretationCompleted;
@@ -112,6 +135,22 @@ public class DevelopmentNavigationUI : MonoBehaviour
         {
             behaviorUI.OnBehaviorCompleted += HandleBehaviorCompleted;
         }
+    }
+
+    private void OnEnable()
+    {
+        if (backToMainMenuButton != null)
+            backToMainMenuButton.onClick.AddListener(ReturnToMainMenu);
+        if (cancelAction != null)
+            cancelAction.performed += HandleCancel;
+    }
+
+    private void OnDisable()
+    {
+        if (backToMainMenuButton != null)
+            backToMainMenuButton.onClick.RemoveListener(ReturnToMainMenu);
+        if (cancelAction != null)
+            cancelAction.performed -= HandleCancel;
     }
     
     public void RefreshTopics()
@@ -227,6 +266,11 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
     public void OpenDevelopmentNavigation()
     {
+        OpenDevelopmentNavigation(null);
+    }
+
+    public void OpenDevelopmentNavigation(GameObject menuPanel)
+    {
 
         if (permissionManager == null || !permissionManager.HasPermission(UserPermission.AccessDevelopment))
         {
@@ -264,9 +308,29 @@ public class DevelopmentNavigationUI : MonoBehaviour
             comparisonPanel.SetActive(false);
         }
 
+        returnMenuPanel = menuPanel != null ? menuPanel : mainMenuPanel;
+        if (returnMenuPanel != null)
+            returnMenuPanel.SetActive(false);
+
         ReturnToNavigation();
 
         Debug.Log("Navegación de desarrollo abierta correctamente.");
+    }
+
+    private void HandleCancel(InputAction.CallbackContext context)
+    {
+        if (topicDropdown == null || !topicDropdown.IsExpanded)
+            ReturnToMainMenu();
+    }
+
+    public void ReturnToMainMenu()
+    {
+        if (returnMenuPanel == null || !navigationPanel.activeInHierarchy)
+            return;
+
+        navigationPanel.SetActive(false);
+        returnMenuPanel.SetActive(true);
+        returnMenuPanel = null;
     }
 
     private void HandleInterpretationCompleted(string topicID)
