@@ -95,6 +95,8 @@ public class DevelopmentNavigationUI : MonoBehaviour
     [SerializeField]
     private PrioritizationUIController prioritizationUI;
 
+    [SerializeField] private PrioritizationManager prioritizationManager;
+
     [SerializeField]
     private GameObject prioritizationPanel;
 
@@ -131,6 +133,7 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
         refreshButton.onClick.AddListener(RefreshTopics);
         openButton.onClick.AddListener(OpenSelectedTopic);
+        topicDropdown.onValueChanged.AddListener(UpdateTopicAvailability);
 
         if (openPrioritizationButton != null)
         {
@@ -213,11 +216,26 @@ public class DevelopmentNavigationUI : MonoBehaviour
         topicDropdown.AddOptions(labels);
         topicContextVersion = ActiveAssessmentContext.Version;
 
-        openButton.interactable = topicIDs.Count > 0;
-
-        feedbackText.text = $"{topicIDs.Count} competencias disponibles.";
+        UpdateTopicAvailability(topicDropdown.value);
     }
 
+
+    private bool CanOpenTopic(int index) =>
+        topicContextVersion == ActiveAssessmentContext.Version &&
+        index >= 0 && index < topicIDs.Count &&
+        permissionManager != null && permissionManager.HasPermission(UserPermission.AccessDevelopment) &&
+        prioritizationManager != null && prioritizationManager.CanDevelopTopic(topicIDs[index]);
+
+    private void UpdateTopicAvailability(int index)
+    {
+        bool canOpen = CanOpenTopic(index);
+        openButton.interactable = canOpen;
+        if (topicContextVersion != ActiveAssessmentContext.Version)
+            return;
+
+        feedbackText.text = topicIDs.Count == 0 ? "No se encontraron resultados disponibles." :
+            canOpen ? $"{topicIDs.Count} competencias evaluadas." : PrioritizationManager.PendingContentMessage;
+    }
 
     public void OpenSelectedTopic()
     {
@@ -226,8 +244,11 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
         int index = topicDropdown.value;
 
-        if (index < 0 || index >= topicIDs.Count)
+        if (!CanOpenTopic(index))
+        {
+            UpdateTopicAvailability(index);
             return;
+        }
 
         string topicID = topicIDs[index];
 
@@ -253,7 +274,39 @@ public class DevelopmentNavigationUI : MonoBehaviour
             feedbackText.text = "Tu progreso se guardó correctamente.";
     }
 
+    private AssessmentAccessUIController reflectionDraftDialog;
+
+    internal void BindReflectionDraftDialog(AssessmentAccessUIController controller) =>
+        reflectionDraftDialog = controller;
+
+    internal bool IsReflectionVisible => reflectionPanel != null && reflectionPanel.activeInHierarchy;
+
     public void ReturnToNavigation()
+    {
+        if (IsReflectionVisible && reflectionUI != null && reflectionUI.HasUnsavedAnswer)
+        {
+            if (reflectionDraftDialog != null)
+                reflectionDraftDialog.ShowReflectionExitDraft(reflectionUI.CanSaveDraft);
+            else
+                Debug.LogError("No se ha asignado el diálogo de borradores de Reflexión.");
+
+            return;
+        }
+
+        ShowNavigation();
+    }
+
+    internal bool ResolveReflectionExit(bool save)
+    {
+        if (!IsReflectionVisible || reflectionUI == null || (save && !reflectionUI.TrySaveDraft()))
+            return false;
+
+        reflectionUI.ClearDraft();
+        ShowNavigation();
+        return true;
+    }
+
+    private void ShowNavigation()
     {
         reflectionPanel.SetActive(false);
         transitionPanel.SetActive(false);
@@ -282,6 +335,9 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
         if (openButton != null)
             openButton.onClick.RemoveListener(OpenSelectedTopic);
+
+        if (topicDropdown != null)
+            topicDropdown.onValueChanged.RemoveListener(UpdateTopicAvailability);
 
         if (interpretationUI != null)
         {

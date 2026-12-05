@@ -104,7 +104,7 @@ public class PrioritizationUIController : MonoBehaviour
             if (label != null)
             {
                 label.text =
-                    $"{topic.topicID} - {topic.topicTitle}\n" +
+                    $"{topic.topicID}{(prioritizationManager.CanDevelopTopic(topic.topicID) ? "" : " (contenido pendiente)")} - {topic.topicTitle}\n" +
                     $"Gerente: {topic.managerAverage:F1} | " +
                     $"Jefe: {topic.bossAverage:F1} | " +
                     $"Requerido: {topic.requiredLevel:F1}";
@@ -142,7 +142,9 @@ public class PrioritizationUIController : MonoBehaviour
 
         if (!success)
         {
-            feedbackText.text = "Solo puedes seleccionar hasta tres " + "competencias prioritarias.";
+            feedbackText.text = prioritizationManager.CanSelectPriority(topicID)
+                ? "Solo puedes seleccionar hasta tres competencias prioritarias."
+                : PrioritizationManager.PendingContentMessage;
         }
         else
         {
@@ -165,12 +167,13 @@ public class PrioritizationUIController : MonoBehaviour
 
             // Permitir desmarcar las seleccionadas.
             // Bloquear las demás cuando llegamos a 3.
-            entry.Value.interactable = isSelected || selected.Count < PrioritizationData.MaxPriorities;
+            entry.Value.interactable = isSelected || (selected.Count < PrioritizationData.MaxPriorities &&
+                prioritizationManager.CanSelectPriority(entry.Key));
         }
 
         selectedCountText.text = $"{selected.Count} de " + $"{PrioritizationData.MaxPriorities} seleccionadas";
 
-        confirmButton.interactable = prioritizationManager.HasValidPriorities();
+        confirmButton.interactable = prioritizationManager.CanConfirmPriorities();
     }
 
     private void ConfirmPriorities()
@@ -178,7 +181,7 @@ public class PrioritizationUIController : MonoBehaviour
         if (viewContextVersion != ActiveAssessmentContext.Version)
             return;
 
-        if (!prioritizationManager.HasValidPriorities())
+        if (!prioritizationManager.CanConfirmPriorities())
         {
             feedbackText.text = "Selecciona al menos una competencia válida.";
             return;

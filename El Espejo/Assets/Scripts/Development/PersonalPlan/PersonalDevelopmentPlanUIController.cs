@@ -190,7 +190,10 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
 
             if (topic != null)
             {
-                text.AppendLine($"• {topic.topicTitle} ({topic.topicID})");
+                string pending = prioritizationManager != null && !prioritizationManager.CanDevelopTopic(topicID)
+                    ? " — Contenido de desarrollo pendiente"
+                    : "";
+                text.AppendLine($"• {topic.topicTitle} ({topic.topicID}){pending}");
             }
         }
 
@@ -467,6 +470,12 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
 
         foreach (string topicID in priorities)
         {
+            if (!prioritizationManager.CanDevelopTopic(topicID))
+            {
+                completed = false;
+                continue;
+            }
+
             bool reflectionComplete = reflectionManager.IsTopicReflectionCompleted(topicID);
 
             bool interpretationComplete = interpretationManager.IsTopicInterpretationCompleted(topicID);

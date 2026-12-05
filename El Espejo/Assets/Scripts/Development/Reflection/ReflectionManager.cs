@@ -73,7 +73,7 @@ public class ReflectionManager : MonoBehaviour
 
         foreach (ReflectionQuestion question in questionData.questions)
         {
-            if (!question.isActive)
+            if (question == null || !question.isActive)
                 continue;
 
             if (question.topicID != topicID)
@@ -83,13 +83,13 @@ public class ReflectionManager : MonoBehaviour
                 continue;
 
             bool matchesRequiredLevel =
-                question.requiredLevelStatuses.Count == 0 ||
+                question.requiredLevelStatuses == null || question.requiredLevelStatuses.Count == 0 ||
                 question.requiredLevelStatuses.Contains(
                     topicResult.requiredLevelStatus
                 );
 
             bool matchesPerception =
-                question.perceptionAlignments.Count == 0 ||
+                question.perceptionAlignments == null || question.perceptionAlignments.Count == 0 ||
                 question.perceptionAlignments.Contains(
                     topicResult.perceptionAlignment
                 );
@@ -171,29 +171,27 @@ public class ReflectionManager : MonoBehaviour
             return false;
         }
 
+        var responses = planManager?.CurrentPlan?.reflectionData?.responses;
+        if (responses == null)
+            return false;
+
         ReflectionResponse existingResponse =
-            planManager.CurrentPlan.reflectionData.responses.Find(response =>
+            responses.Find(response =>
                     response.questionID == currentQuestion.questionID &&
                     response.topicID == currentTopicID &&
                     response.reflectionStage == currentReflectionStage
             );
 
-        if (existingResponse != null)
+        string previousAnswer = existingResponse?.answer;
+        ReflectionResponse responseToSave = existingResponse ?? new ReflectionResponse
         {
-            existingResponse.answer = answer.Trim();
-        }
-        else
-        {
-            ReflectionResponse newResponse = new ReflectionResponse
-                {
-                    topicID = currentTopicID,
-                    questionID = currentQuestion.questionID,
-                    reflectionStage = currentReflectionStage,
-                    answer = answer.Trim()
-                };
-
-            planManager.CurrentPlan.reflectionData.responses.Add(newResponse);
-        }
+            topicID = currentTopicID,
+            questionID = currentQuestion.questionID,
+            reflectionStage = currentReflectionStage
+        };
+        responseToSave.answer = answer.Trim();
+        if (existingResponse == null)
+            responses.Add(responseToSave);
 
         // La respuesta ya fue registrada en CurrentPlan.
         Debug.Log("Respuesta registrada: " + currentQuestion.questionID);
@@ -203,9 +201,12 @@ public class ReflectionManager : MonoBehaviour
 
         if (!saved)
         {
-            Debug.LogWarning(
-                "La reflexión se registró en memoria, " +
-                "pero no se pudo guardar en disco.");
+            if (existingResponse == null)
+                responses.Remove(responseToSave);
+            else
+                existingResponse.answer = previousAnswer;
+
+            Debug.LogWarning("No se pudo guardar la reflexión en disco.");
 
             return false;
         }
@@ -387,21 +388,42 @@ public class ReflectionManager : MonoBehaviour
         ).Count > 0;
     }
 
+    internal bool HasReflectionContent(string topicID)
+    {
+        if (string.IsNullOrWhiteSpace(topicID) || questionData?.questions == null ||
+            planManager?.CurrentPlan?.topicResults?.Exists(topic => topic?.topicID == topicID) != true)
+            return false;
+
+        var ids = new HashSet<string>();
+        foreach (ReflectionQuestion question in questionData.questions)
+        {
+            if (question == null || !question.isActive || question.topicID != topicID)
+                continue;
+
+            if (string.IsNullOrWhiteSpace(question.questionID) || string.IsNullOrWhiteSpace(question.questionText) ||
+                !ids.Add(question.questionID) ||
+                (question.reflectionStage != nameof(ReflectionStage.Awareness) &&
+                 question.reflectionStage != nameof(ReflectionStage.Evidence) &&
+                 question.reflectionStage != nameof(ReflectionStage.Projection)))
+                return false;
+        }
+
+        return HasQuestionsForStage(topicID, nameof(ReflectionStage.Awareness)) &&
+            HasQuestionsForStage(topicID, nameof(ReflectionStage.Evidence)) &&
+            HasQuestionsForStage(topicID, nameof(ReflectionStage.Projection));
+    }
+
     public bool TryResumeReflection(string topicID)
     {
+        if (!HasReflectionContent(topicID))
+            return false;
+
         ReflectionStage[] stages = (ReflectionStage[])Enum.GetValues( typeof(ReflectionStage) );
 
         foreach (ReflectionStage stage in stages)
         {
             string stageName = stage.ToString();
 
-            // Verificar que la etapa tenga preguntas.
-            if (!HasQuestionsForStage(topicID, stageName))
-            {
-                Debug.LogWarning($"La etapa {stageName} no tiene preguntas configuradas." );
-
-                return false;
-            }
 
             // Si está completada, buscar la siguiente.
             if (IsStageCompleted(topicID, stageName))

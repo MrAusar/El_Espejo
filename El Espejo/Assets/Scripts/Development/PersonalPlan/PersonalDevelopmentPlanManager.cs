@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PersonalDevelopmentPlanManager : MonoBehaviour
@@ -12,6 +13,17 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
     private int preparedVersion;
     private bool hasSavedPlan;
     private string savedDevelopmentData;
+    private readonly HashSet<string> savedPriorityIDs = new HashSet<string>();
+
+    internal bool IsSavedPriority(string topicID) =>
+        CurrentPlan != null && savedPriorityIDs.Contains(topicID);
+
+    private void CaptureSavedPriorities(PersonalDevelopmentPlanData plan)
+    {
+        savedPriorityIDs.Clear();
+        if (plan.prioritizationData?.selectedTopicIDs != null)
+            savedPriorityIDs.UnionWith(plan.prioritizationData.selectedTopicIDs);
+    }
 
     public PersonalDevelopmentPlanData CurrentPlan =>
         preparedPlan != null && preparedVersion == ActiveAssessmentContext.Version &&
@@ -112,6 +124,7 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
         preparedVersion = ActiveAssessmentContext.Version;
         hasSavedPlan = prepared.HasSavedPlan;
         savedDevelopmentData = prepared.SavedDevelopmentData;
+        CaptureSavedPriorities(prepared.Plan);
     }
 
     internal bool HasInstalledPlanFor(string assessmentID) =>
@@ -124,6 +137,7 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
         preparedPlan = null;
         hasSavedPlan = false;
         savedDevelopmentData = null;
+        savedPriorityIDs.Clear();
     }
 
     public void CreateNewPlan()
@@ -173,6 +187,7 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
         hasSavedPlan = true;
         savedDevelopmentData = CaptureDevelopmentData(plan);
+        CaptureSavedPriorities(plan);
         return true;
     }
 

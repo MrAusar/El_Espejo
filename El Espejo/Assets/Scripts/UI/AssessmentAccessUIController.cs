@@ -34,7 +34,7 @@ public sealed class AssessmentAccessUIController : MonoBehaviour
     [SerializeField] private Button discardDraftButton;
     [SerializeField] private Button saveDraftButton;
 
-    private enum Operation { None, Create, Open, ChangeAssessment, ChangeRole, ExitQuestionnaire }
+    private enum Operation { None, Create, Open, ChangeAssessment, ChangeRole, ExitQuestionnaire, ExitReflection }
     private AssessmentContextCoordinator coordinator;
     private Operation pending;
     private string pendingID;
@@ -48,6 +48,8 @@ public sealed class AssessmentAccessUIController : MonoBehaviour
             plan, development, comparison, privacy);
         if (assessmentUI != null)
             assessmentUI.BindDraftDialog(this);
+        if (development != null)
+            development.BindReflectionDraftDialog(this);
     }
 
     internal void ShowForCurrentRole()
@@ -108,6 +110,7 @@ public sealed class AssessmentAccessUIController : MonoBehaviour
         switch (operation)
         {
             case Operation.ExitQuestionnaire: ResolveQuestionnaireExit(resolution); return;
+            case Operation.ExitReflection: ResolveReflectionExit(resolution); return;
             case Operation.Create: result = coordinator.Create(resolution); break;
             case Operation.Open: result = coordinator.Open(id, resolution); break;
             case Operation.ChangeAssessment:
@@ -244,6 +247,34 @@ public sealed class AssessmentAccessUIController : MonoBehaviour
             HideDraftDialog();
         else
             draftFeedback.text = "No se pudo guardar la respuesta. Reintenta o cancela para revisarla. Tu borrador se conserva.";
+    }
+
+    internal void ShowReflectionExitDraft(bool canSave)
+    {
+        pending = Operation.ExitReflection;
+        pendingID = null;
+        exitContextVersion = ActiveAssessmentContext.Version;
+        exitSessionVersion = session.SessionVersion;
+        draftFeedback.text = "Hay una reflexión sin guardar. Decide qué hacer antes de volver a Mi desarrollo.";
+        ShowDraftChoices("Descartar y volver", "Guardar y volver", canSave);
+    }
+
+    private void ResolveReflectionExit(AssessmentDraftResolution resolution)
+    {
+        if (!development.IsReflectionVisible || exitContextVersion != ActiveAssessmentContext.Version ||
+            exitSessionVersion != session.SessionVersion)
+        {
+            ShowDraftError("El perfil o la evaluación cambiaron. No se guardó la reflexión.");
+            return;
+        }
+
+        if (resolution != AssessmentDraftResolution.Save && resolution != AssessmentDraftResolution.Discard)
+            return;
+
+        if (development.ResolveReflectionExit(resolution == AssessmentDraftResolution.Save))
+            HideDraftDialog();
+        else
+            draftFeedback.text = "No se pudo guardar la reflexión. Reintenta o cancela. Tu borrador se conserva.";
     }
 
     private void ShowDraftChoices(string discard, string save, bool canSave)

@@ -7,6 +7,7 @@ public class ReflectionUIController : MonoBehaviour
 {
     [Header("Managers")]
     [SerializeField] private ReflectionManager reflectionManager;
+    [SerializeField] private PrioritizationManager prioritizationManager;
 
     [Header("UI References")]
     [SerializeField] private GameObject reflectionPanel;
@@ -32,8 +33,15 @@ public class ReflectionUIController : MonoBehaviour
 
     private string activeTopicID;
 
-    internal bool HasUnsavedAnswer => activeTopicID != null && answerInputField != null &&
-        !string.IsNullOrWhiteSpace(answerInputField.text);
+    internal bool HasUnsavedAnswer => activeTopicID != null && reflectionPanel != null &&
+        reflectionPanel.activeInHierarchy && answerInputField != null && answerInputField.text.Length != 0;
+
+    internal bool CanSaveDraft => HasUnsavedAnswer && reflectionManager != null &&
+        reflectionManager.GetCurrentQuestion() != null && !string.IsNullOrWhiteSpace(answerInputField.text);
+
+    internal bool TrySaveDraft() => CanSaveDraft && reflectionManager.SaveCurrentAnswer(answerInputField.text);
+
+    internal void ClearDraft() => answerInputField.SetTextWithoutNotify("");
 
     internal void InvalidateAssessmentContext()
     {
@@ -288,6 +296,9 @@ public class ReflectionUIController : MonoBehaviour
             Debug.LogWarning("Faltan referencias para abrir la competencia.");
             return false;
         }
+
+        if (prioritizationManager == null || !prioritizationManager.CanDevelopTopic(topicID))
+            return false;
 
         activeTopicID = topicID;
 
