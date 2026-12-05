@@ -8,7 +8,18 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
 
     private DevelopmentReportBuilder reportBuilder;
 
-    public PersonalDevelopmentPlanData CurrentPlan { get; private set; }
+    private PersonalDevelopmentPlanData preparedPlan;
+    private int preparedVersion;
+    private bool hasSavedPlan;
+    private string savedDevelopmentData;
+
+    public PersonalDevelopmentPlanData CurrentPlan =>
+        preparedPlan != null && preparedVersion == ActiveAssessmentContext.Version &&
+        assessmentManager != null && assessmentManager.IsLoadedFor(preparedPlan.assessmentID)
+        ? preparedPlan : null;
+
+    internal bool HasUnsavedDevelopmentChanges => preparedPlan != null &&
+        savedDevelopmentData != CaptureDevelopmentData(preparedPlan);
 
     [Header("Role Permissions")]
     [SerializeField]
@@ -19,121 +30,170 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
         planBuilder = new DevelopmentPlanBuilder();
         reportBuilder = new DevelopmentReportBuilder();
 
-        CreateNewPlan();
-        TryLoadSavedPlan();
+        // During the legacy flow, the existing preference may already identify a plan.
+        string id = ActiveAssessmentContext.ResponseID;
+        if (id != null)
+            TryPreparePlan(id);
+    }
+
+    public bool TryPreparePlan(string assessmentID)
+    {
+        if (!AssessmentRegistry.IsAcceptableID(assessmentID) ||
+            assessmentID != ActiveAssessmentContext.ResponseID)
+            return false;
+
+        if (preparedPlan?.assessmentID == assessmentID && preparedVersion == ActiveAssessmentContext.Version)
+            return true;
+
+        if (HasUnsavedDevelopmentChanges)
+        {
+            Debug.LogWarning("Resuelve los cambios pendientes del PPD antes de preparar otro plan.");
+            return false;
+        }
+
+        InvalidateAssessmentContext();
+
+        var status = PreparePlanData(assessmentID, out var prepared);
+        if (prepared == null)
+        {
+            Debug.LogError($"No se pudo preparar el PPD. Estado de lectura: {status}.");
+            return false;
+        }
+
+        InstallPreparedPlan(prepared);
+        return true;
+    }
+
+    internal sealed class PreparedPlan
+    {
+        internal PersonalDevelopmentPlanData Plan;
+        internal bool HasSavedPlan;
+        internal string SavedDevelopmentData;
+    }
+
+    internal static PersonalDevelopmentPlanStorage.LoadStatus PreparePlanData(string assessmentID,
+        out PreparedPlan prepared)
+    {
+        prepared = null;
+        var status = PersonalDevelopmentPlanStorage.Read(assessmentID, out var plan);
+        switch (status)
+        {
+            case PersonalDevelopmentPlanStorage.LoadStatus.Loaded:
+                break;
+
+            case PersonalDevelopmentPlanStorage.LoadStatus.Missing:
+                plan = new PersonalDevelopmentPlanData
+                {
+                    assessmentID = assessmentID,
+                    reflectionData = new ReflectionData { assessmentID = assessmentID },
+                    interpretationData = new InterpretationData { assessmentID = assessmentID },
+                    prioritizationData = new PrioritizationData { assessmentID = assessmentID },
+                    behaviorData = new BehaviorData { assessmentID = assessmentID },
+                    challengeData = new DevelopmentChallengeData { assessmentID = assessmentID }
+                };
+                break;
+
+            default:
+                return status;
+        }
+
+        prepared = new PreparedPlan
+        {
+            Plan = plan,
+            HasSavedPlan = status == PersonalDevelopmentPlanStorage.LoadStatus.Loaded,
+            SavedDevelopmentData = CaptureDevelopmentData(plan)
+        };
+        return status;
+    }
+
+    internal void InstallPreparedPlan(PreparedPlan prepared)
+    {
+        preparedPlan = prepared.Plan;
+        preparedVersion = ActiveAssessmentContext.Version;
+        hasSavedPlan = prepared.HasSavedPlan;
+        savedDevelopmentData = prepared.SavedDevelopmentData;
+    }
+
+    internal bool HasInstalledPlanFor(string assessmentID) =>
+        preparedVersion == ActiveAssessmentContext.Version &&
+        PersonalDevelopmentPlanStorage.MatchesAssessment(preparedPlan, assessmentID);
+
+    // The development coordinator calls this only after resolving pending edits.
+    internal void InvalidateAssessmentContext()
+    {
+        preparedPlan = null;
+        hasSavedPlan = false;
+        savedDevelopmentData = null;
     }
 
     public void CreateNewPlan()
     {
-        CurrentPlan = new PersonalDevelopmentPlanData();
-
-        CurrentPlan.assessmentID = GetLocalAssessmentID();
-
-        CurrentPlan.reflectionData = new ReflectionData
-        {
-            assessmentID = CurrentPlan.assessmentID
-        };
-
-        CurrentPlan.interpretationData = new InterpretationData
-        {
-            assessmentID = CurrentPlan.assessmentID
-        };
-
-        CurrentPlan.prioritizationData = new PrioritizationData
-        {
-            assessmentID = CurrentPlan.assessmentID
-        };
-
-        CurrentPlan.behaviorData = new BehaviorData
-        {
-            assessmentID = CurrentPlan.assessmentID
-        };
-
-        CurrentPlan.challengeData = new DevelopmentChallengeData
-        {
-            assessmentID = CurrentPlan.assessmentID
-        };
-
-        Debug.Log("Nuevo Plan Personal de Desarrollo creado.");
-    }
-
-    public bool BuildAssessmentSummary()
-    {
-        if (assessmentManager == null)
-        {
-            Debug.LogWarning("Falta asignar AssessmentManager.");
-            return false;
-        }
-
-        return planBuilder.TryBuildAssessmentSummary(assessmentManager, CurrentPlan);
-    }
-
-    private const string LocalAssessmentIDKey = "EspejoGerente_CurrentAssessmentID";
-
-    private string GetLocalAssessmentID()
-    {
-        return AssessmentIdentity.GetCurrentAssessmentID();
+        TryPreparePlan(ActiveAssessmentContext.ResponseID);
     }
 
     public bool TryLoadSavedPlan()
     {
-        string assessmentID = GetLocalAssessmentID();
-
-        PersonalDevelopmentPlanData savedPlan =
-            PersonalDevelopmentPlanStorage.Load(assessmentID);
-
-        if (savedPlan == null)
-        {
-            Debug.Log("No existe un PPD guardado todavía.");
-            return false;
-        }
-
-        CurrentPlan = savedPlan;
-
-        Debug.Log("PPD recuperado correctamente.");
-
-        return true;
+        return TryPreparePlan(ActiveAssessmentContext.ResponseID) && hasSavedPlan;
     }
+
+    internal bool HasPlanPermission(UserPermission permission) =>
+        permissionManager != null && permissionManager.HasPermission(permission);
+
+    public bool BuildAssessmentSummary()
+    {
+        return TryPreparePlan(ActiveAssessmentContext.ResponseID) && CurrentPlan != null &&
+            planBuilder.TryBuildAssessmentSummary(assessmentManager, CurrentPlan);
+    }
+
     public bool SaveCurrentPlan()
     {
-        // Verificar que exista un plan.
-        if (CurrentPlan == null)
+        if (permissionManager == null || !permissionManager.HasPermission(UserPermission.AccessDevelopment))
         {
-            Debug.LogWarning( "No existe un PPD para guardar.");
-
+            Debug.LogWarning("Acceso denegado: el usuario no tiene permiso para modificar el PPD.");
             return false;
         }
 
-        // Verificar que el usuario pueda modificar
-        // su Plan Personal de Desarrollo.
-        if (permissionManager == null ||
-            !permissionManager.HasPermission(
-                UserPermission.AccessDevelopment))
+        PersonalDevelopmentPlanData plan = CurrentPlan;
+        if (!PersonalDevelopmentPlanStorage.MatchesAssessment(plan, ActiveAssessmentContext.ResponseID))
         {
-            Debug.LogWarning( "Acceso denegado: el usuario no tiene " + "permiso para modificar el PPD.");
-
+            Debug.LogWarning("Guardado bloqueado: el PPD y las respuestas deben pertenecer al assessment activo.");
             return false;
         }
 
-        // Guardar únicamente si tiene autorización.
-        bool saved = PersonalDevelopmentPlanStorage.Save( CurrentPlan);
-
-        if (saved)
+        var status = PersonalDevelopmentPlanStorage.Read(plan.assessmentID, out _);
+        if (status != PersonalDevelopmentPlanStorage.LoadStatus.Loaded &&
+            (status != PersonalDevelopmentPlanStorage.LoadStatus.Missing || hasSavedPlan))
         {
-            Debug.Log( "PPD guardado por el usuario autorizado.");
+            Debug.LogError($"Guardado del PPD bloqueado. Estado de lectura: {status}.");
+            return false;
         }
 
-        return saved;
+        if (!PersonalDevelopmentPlanStorage.Save(plan))
+            return false;
+
+        hasSavedPlan = true;
+        savedDevelopmentData = CaptureDevelopmentData(plan);
+        return true;
+    }
+
+    private static string CaptureDevelopmentData(PersonalDevelopmentPlanData plan)
+    {
+        // The summary is derived from submitted answers and is rebuilt when opening development.
+        return string.Join("\n",
+            JsonUtility.ToJson(plan.reflectionData),
+            JsonUtility.ToJson(plan.interpretationData),
+            JsonUtility.ToJson(plan.prioritizationData),
+            JsonUtility.ToJson(plan.behaviorData),
+            JsonUtility.ToJson(plan.challengeData));
     }
 
     public bool TryGenerateDevelopmentReport(out DevelopmentReportData report)
     {
         report = null;
 
-        if (CurrentPlan == null)
+        PersonalDevelopmentPlanData plan = CurrentPlan;
+        if (!CanReadDevelopmentReport(assessmentManager))
         {
-            Debug.LogWarning( "No existe un PPD disponible.");
-
             return false;
         }
 
@@ -144,7 +204,7 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
             return false;
         }
 
-        bool generated = reportBuilder.TryBuildReport(CurrentPlan,out report);
+        bool generated = reportBuilder.TryBuildReport(plan, out report);
 
         if (!generated)
         {
@@ -178,5 +238,43 @@ public class PersonalDevelopmentPlanManager : MonoBehaviour
         return true;
     }
 
+    internal bool TryGetReportComparisons(AssessmentManager_script source, DevelopmentReportData report,
+        out System.Collections.Generic.List<AssessmentManager_script.TopicComparisonResult> comparisons)
+    {
+        comparisons = null;
+        if (!CanReadDevelopmentReport(source))
+            return false;
+
+        if (report == null || report.assessmentID != ActiveAssessmentContext.ResponseID)
+        {
+            Debug.LogError("La comparación y el informe deben pertenecer al mismo assessment.");
+            return false;
+        }
+
+        return source.TryCompareManagerAndBoss(out comparisons);
+    }
+
+    private bool CanReadDevelopmentReport(AssessmentManager_script source)
+    {
+        if (permissionManager == null || !permissionManager.HasPermission(UserPermission.ViewPersonalPlan) ||
+            !permissionManager.HasPermission(UserPermission.ViewComparison))
+        {
+            Debug.LogWarning("Acceso denegado al informe de desarrollo.");
+            return false;
+        }
+
+        string id = ActiveAssessmentContext.ResponseID;
+        if (source == null || source != assessmentManager || !source.IsLoadedFor(id) ||
+            !PersonalDevelopmentPlanStorage.MatchesAssessment(CurrentPlan, id) ||
+            !source.AreBothAssessmentsSubmitted() ||
+            source.managerResponses.assesmentID != id || source.managerResponses.participantRole != AssessmentManager_script.ManagerRole ||
+            source.bossResponses.assesmentID != id || source.bossResponses.participantRole != AssessmentManager_script.BossRole)
+        {
+            Debug.LogError("Informe bloqueado: el PPD y ambas evaluaciones enviadas deben corresponder al assessment activo.");
+            return false;
+        }
+
+        return true;
+    }
 
 }

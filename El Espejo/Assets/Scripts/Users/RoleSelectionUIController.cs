@@ -15,6 +15,7 @@ public class RoleSelectionUIController : MonoBehaviour
 
     [SerializeField]
     private GameObject mainMenuPanel;
+    [SerializeField] private AssessmentAccessUIController assessmentAccess;
 
     [Header("Buttons")]
     [SerializeField]
@@ -58,6 +59,14 @@ public class RoleSelectionUIController : MonoBehaviour
 
     public void OpenRoleSelection()
     {
+        if (assessmentAccess != null)
+            assessmentAccess.RequestRoleSelection();
+        else
+            Debug.LogError("Falta conectar el controlador de acceso a evaluaciones.");
+    }
+
+    internal void ShowRoleSelectionAfterClose()
+    {
         if (roleSelectionPanel == null || sessionManager == null)
         {
             Debug.LogWarning( "Faltan referencias para cambiar de perfil.");
@@ -96,12 +105,11 @@ public class RoleSelectionUIController : MonoBehaviour
 
     private void SelectRole(UserRole role)
     {
-        if (sessionManager == null)
+        if (assessmentAccess == null || sessionManager == null ||
+            sessionManager.HasActiveSession || (role != UserRole.Manager && role != UserRole.Boss))
         {
             if (feedbackText != null)
-                feedbackText.text =
-                    "No se encontró el administrador de sesión.";
-
+                feedbackText.text = "No se pudo iniciar el perfil seleccionado.";
             return;
         }
 
@@ -121,10 +129,7 @@ public class RoleSelectionUIController : MonoBehaviour
 
         roleSelectionPanel.SetActive(false);
 
-        // El menú principal será provisionalmente
-        // el punto de entrada después de elegir un rol.
-        if (mainMenuPanel != null)
-            mainMenuPanel.SetActive(true);
+        assessmentAccess.ShowForCurrentRole();
 
         OnRoleSelected?.Invoke(role);
     }

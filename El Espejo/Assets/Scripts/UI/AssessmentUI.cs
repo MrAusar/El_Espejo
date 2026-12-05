@@ -51,6 +51,7 @@ public class AssessmentUI : MonoBehaviour
 
     [SerializeField]
     private Button cancelExitButton;
+    private AssessmentAccessUIController draftDialogController;
 
     private void Start()
     {
@@ -84,24 +85,31 @@ public class AssessmentUI : MonoBehaviour
     public bool OpenAssessmentForRole(string role)
     {
 
-        string centralID =AssessmentIdentity.GetCurrentAssessmentID();
-
         if (navigation == null)
         {
             Debug.LogWarning( "AssessmentNavigation no está asignado.");
             return false;
         }
 
-        string assessmentID = AssessmentIdentity.GetCurrentAssessmentID();
+        if (assessmentPanel.activeInHierarchy && navigation.IsNavigationStarted)
+        {
+            ShowFeedback("Cierra la evaluación actual antes de volver a abrirla.");
+            return false;
+        }
+
+        string assessmentID = ActiveAssessmentContext.ActiveID;
 
         if (string.IsNullOrWhiteSpace(assessmentID))
         {
             Debug.LogWarning(
-                "No se pudo obtener el identificador del assessment."
+                "Abre una evaluación antes de acceder al cuestionario."
             );
 
             return false;
         }
+
+        if (navigation.IsNavigationStarted)
+            SaveCurrentInput();
 
         // Iniciar la navegación con la perspectiva autorizada.
         bool started = navigation.StartNavigation( role,assessmentID);
@@ -116,6 +124,7 @@ public class AssessmentUI : MonoBehaviour
         // Comprobar si la evaluación ya fue enviada.
         if (navigation.CurrentRoleIsSubmitted())
         {
+            navigation.EndNavigation();
             assessmentPanel.SetActive(false);
             ShowCompletion();
         }
@@ -131,6 +140,44 @@ public class AssessmentUI : MonoBehaviour
         Debug.Log($"Interfaz de evaluación preparada para: {role}");
 
         return true;
+    }
+
+    internal bool UsesAssessmentManager(AssessmentManager_script manager) =>
+        navigation != null && assessmentPanel != null && navigation.UsesAssessmentManager(manager);
+
+    internal bool HasUnsavedAssessmentChanges()
+    {
+        if (navigation.HasQuestionnaireState)
+            SaveCurrentInput();
+
+        return navigation.HasUnsavedAnswer;
+    }
+
+    internal bool CanSaveAssessmentDraft => navigation.CanSaveDraft;
+
+    internal bool TrySaveAssessmentDraft() => CanSaveAssessmentDraft && navigation.SaveCurrentAnswer();
+
+    internal void BindDraftDialog(AssessmentAccessUIController controller) => draftDialogController = controller;
+
+    internal bool IsQuestionnaireVisible => assessmentPanel != null && assessmentPanel.activeInHierarchy;
+
+    internal bool ResolveQuestionnaireExit(bool save)
+    {
+        if (!IsQuestionnaireVisible)
+            return false;
+
+        if (save && HasUnsavedAssessmentChanges() && !TrySaveAssessmentDraft())
+            return false;
+
+        LeaveQuestionnaire();
+        return true;
+    }
+
+    internal void InvalidateAssessmentContext()
+    {
+        navigation.InvalidateAssessmentContext();
+        if (exitConfirmationPanel != null)
+            exitConfirmationPanel.SetActive(false);
     }
 
     private void OnScoreChanged(int score, bool isOn)
@@ -158,6 +205,7 @@ public class AssessmentUI : MonoBehaviour
         {
             if (navigation.TrySubmitCurrentAssessment())
             {
+                navigation.EndNavigation();
                 assessmentPanel.SetActive(false);
                 ShowCompletion();
             }
@@ -301,6 +349,9 @@ public class AssessmentUI : MonoBehaviour
 
     private void ShowExitConfirmation()
     {
+        if (RequireExitDraftDecision())
+            return;
+
         if (exitConfirmationPanel != null)
             exitConfirmationPanel.SetActive(true);
     }
@@ -313,6 +364,29 @@ public class AssessmentUI : MonoBehaviour
 
     private void ConfirmExitAssessment()
     {
+        if (!RequireExitDraftDecision())
+            LeaveQuestionnaire();
+    }
+
+    private bool RequireExitDraftDecision()
+    {
+        if (navigation == null || !HasUnsavedAssessmentChanges())
+            return false;
+
+        CancelExitAssessment();
+        if (draftDialogController != null)
+            draftDialogController.ShowQuestionnaireExitDraft(CanSaveAssessmentDraft);
+        else
+            ShowFeedback("No se pudo abrir el diálogo de salida. Tu respuesta sigue disponible.");
+
+        return true;
+    }
+
+    private void LeaveQuestionnaire()
+    {
+        if (navigation != null)
+            navigation.EndNavigation();
+
         if (exitConfirmationPanel != null)
             exitConfirmationPanel.SetActive(false);
 

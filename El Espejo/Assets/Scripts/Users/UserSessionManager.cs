@@ -16,6 +16,7 @@ public class UserSessionManager : MonoBehaviour
     } = UserRole.None;
 
     public bool HasActiveSession => CurrentRole != UserRole.None;
+    internal int SessionVersion { get; private set; }
 
     public event Action<UserRole> OnRoleChanged;
 
@@ -40,6 +41,7 @@ public class UserSessionManager : MonoBehaviour
         }
 
         CurrentRole = role;
+        SessionVersion++;
 
         Debug.Log($"Sesión iniciada. Rol: {CurrentRole}");
 
@@ -51,6 +53,7 @@ public class UserSessionManager : MonoBehaviour
     public void EndSession()
     {
         CurrentRole = UserRole.None;
+        SessionVersion++;
 
         Debug.Log("Sesión finalizada.");
 

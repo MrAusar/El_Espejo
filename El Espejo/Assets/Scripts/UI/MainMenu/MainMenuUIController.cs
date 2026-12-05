@@ -11,6 +11,7 @@ public class MainMenuUIController : MonoBehaviour
 
     [SerializeField]
     private GameObject comparisonPanel;
+    [SerializeField] private AssessmentAccessUIController assessmentAccess;
 
     public GameObject MenuPanel => mainMenuPanel;
 
@@ -21,6 +22,9 @@ public class MainMenuUIController : MonoBehaviour
 
     public void ShowMainMenu()
     {
+        if (assessmentAccess != null && assessmentAccess.RedirectMenuIfNeeded())
+            return;
+
         if (mainMenuPanel != null)
             mainMenuPanel.SetActive(true);
 

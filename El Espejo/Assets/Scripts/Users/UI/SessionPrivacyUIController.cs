@@ -17,6 +17,7 @@ public class SessionPrivacyUIController : MonoBehaviour
     [Header("Results")]
     [SerializeField]
     private GameObject comparisonPanel;
+    private ComparisonUI resultsController;
 
     [Header("Development Panels")]
     [SerializeField]
@@ -62,6 +63,8 @@ public class SessionPrivacyUIController : MonoBehaviour
     private void HandleRoleChanged(UserRole newRole)
     {
         ClosePrivatePanels();
+        if (resultsController != null)
+            resultsController.InvalidateAssessmentContext();
 
         Debug.Log(
             $"Pantallas de la sesión anterior cerradas. " +
@@ -69,12 +72,17 @@ public class SessionPrivacyUIController : MonoBehaviour
         );
     }
 
-    private void ClosePrivatePanels()
+    public void ClosePrivatePanels()
     {
         ClosePanel(assessmentPanel);
         ClosePanel(assessmentCompletionPanel);
 
         ClosePanel(comparisonPanel);
+        // ComparisonUI already owns the original references to ChartPanel and EvidencePanel.
+        if (resultsController == null)
+            resultsController = FindAnyObjectByType<ComparisonUI>(FindObjectsInactive.Include);
+        if (resultsController != null)
+            resultsController.CloseResultPanels();
 
         ClosePanel(developmentNavigationPanel);
         ClosePanel(reflectionPanel);

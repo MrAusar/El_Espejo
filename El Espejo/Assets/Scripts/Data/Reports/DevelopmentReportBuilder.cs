@@ -8,8 +8,7 @@ public class DevelopmentReportBuilder
         report = null;
 
         // 1. Validar la existencia del plan.
-        if (plan == null ||
-            string.IsNullOrWhiteSpace(plan.assessmentID) ||
+        if (!PersonalDevelopmentPlanStorage.MatchesAssessment(plan, ActiveAssessmentContext.ResponseID) ||
             plan.topicResults == null ||
             plan.topicResults.Count != 13)
         {
@@ -56,8 +55,8 @@ public class DevelopmentReportBuilder
     public bool TryAddAssessmentResponses(
     DevelopmentReportData report)
     {
-        if (report == null ||
-            string.IsNullOrWhiteSpace(report.assessmentID))
+        if (report == null || string.IsNullOrWhiteSpace(report.assessmentID) ||
+            report.assessmentID != ActiveAssessmentContext.ResponseID)
         {
             Debug.LogWarning(
                 "Informe o Assessment ID no válido."

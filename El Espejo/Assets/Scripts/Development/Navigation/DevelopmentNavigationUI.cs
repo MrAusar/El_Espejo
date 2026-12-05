@@ -42,6 +42,39 @@ public class DevelopmentNavigationUI : MonoBehaviour
     private Button openButton;
 
     private readonly List<string> topicIDs = new List<string>();
+    private int? topicContextVersion;
+    internal bool UsesPlanManager(PersonalDevelopmentPlanManager manager) => planManager == manager;
+
+    internal bool HasUnsavedDevelopmentChanges =>
+        (reflectionUI != null && reflectionUI.HasUnsavedAnswer) ||
+        (behaviorUI != null && behaviorUI.HasUnsavedAnswer) ||
+        (planManager != null && planManager.HasUnsavedDevelopmentChanges);
+
+    // The future coordinator must resolve edits before invalidating or changing the assessment.
+    internal bool TryInvalidateAssessmentContext(bool discardUnsavedChanges = false)
+    {
+        if (!discardUnsavedChanges && HasUnsavedDevelopmentChanges)
+            return false;
+
+        topicContextVersion = null;
+        topicIDs.Clear();
+        returnMenuPanel = null;
+        if (topicDropdown != null)
+        {
+            topicDropdown.Hide();
+            topicDropdown.ClearOptions();
+        }
+        if (openButton != null) openButton.interactable = false;
+        if (feedbackText != null) feedbackText.text = "";
+
+        if (reflectionUI != null) reflectionUI.InvalidateAssessmentContext();
+        if (interpretationUI != null) interpretationUI.InvalidateAssessmentContext();
+        if (behaviorUI != null) behaviorUI.InvalidateAssessmentContext();
+        if (prioritizationUI != null) prioritizationUI.InvalidateAssessmentContext();
+        if (personalPlanUI != null) personalPlanUI.InvalidateAssessmentContext();
+        if (planManager != null) planManager.InvalidateAssessmentContext();
+        return true;
+    }
 
     [Header("Previous Experience")]
     [SerializeField]
@@ -155,14 +188,12 @@ public class DevelopmentNavigationUI : MonoBehaviour
     
     public void RefreshTopics()
     {
+        topicContextVersion = null;
         topicIDs.Clear();
         topicDropdown.ClearOptions();
 
         // Utilizar las evaluaciones existentes.
-        planManager.BuildAssessmentSummary();
-
-        if (planManager.CurrentPlan == null ||
-            planManager.CurrentPlan.topicResults == null)
+        if (planManager == null || !planManager.BuildAssessmentSummary())
         {
             feedbackText.text = "No se encontraron resultados disponibles.";
 
@@ -180,6 +211,7 @@ public class DevelopmentNavigationUI : MonoBehaviour
         }
 
         topicDropdown.AddOptions(labels);
+        topicContextVersion = ActiveAssessmentContext.Version;
 
         openButton.interactable = topicIDs.Count > 0;
 
@@ -189,6 +221,9 @@ public class DevelopmentNavigationUI : MonoBehaviour
 
     public void OpenSelectedTopic()
     {
+        if (topicContextVersion != ActiveAssessmentContext.Version)
+            return;
+
         int index = topicDropdown.value;
 
         if (index < 0 || index >= topicIDs.Count)
@@ -207,6 +242,16 @@ public class DevelopmentNavigationUI : MonoBehaviour
         navigationPanel.SetActive(false);
     }
 
+
+    public void SavePlanAndReturnToNavigation()
+    {
+        if (personalPlanUI == null || !personalPlanUI.TrySaveOpenPlan())
+            return;
+
+        ReturnToNavigation();
+        if (feedbackText != null)
+            feedbackText.text = "Tu progreso se guardó correctamente.";
+    }
 
     public void ReturnToNavigation()
     {

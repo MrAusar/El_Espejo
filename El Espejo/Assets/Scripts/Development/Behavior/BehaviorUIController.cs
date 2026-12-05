@@ -34,6 +34,43 @@ public class BehaviorUIController : MonoBehaviour
 
     private string currentTopicID;
     private int currentQuestionIndex;
+    private int? viewContextVersion;
+    private int initialSelection;
+    private string initialWrittenResponse;
+
+    private bool HasCurrentQuestion => currentQuestionIndex >= 0 &&
+        currentQuestionIndex < currentQuestions.Count;
+
+    private int CurrentSelection => currentQuestions[currentQuestionIndex].questionType == "Frequency"
+        ? frequencyDropdown.value : optionDropdown.value;
+
+    internal bool HasUnsavedAnswer => HasCurrentQuestion &&
+        (CurrentSelection != initialSelection || additionalResponseInput.text != initialWrittenResponse);
+
+    internal void InvalidateAssessmentContext()
+    {
+        viewContextVersion = null;
+        currentTopicID = null;
+        currentQuestions.Clear();
+        currentQuestionIndex = -1;
+        initialSelection = 0;
+        initialWrittenResponse = "";
+        if (frequencyDropdown != null)
+        {
+            frequencyDropdown.Hide();
+            frequencyDropdown.SetValueWithoutNotify(0);
+        }
+        if (optionDropdown != null)
+        {
+            optionDropdown.Hide();
+            optionDropdown.ClearOptions();
+        }
+        if (additionalResponseInput != null) additionalResponseInput.SetTextWithoutNotify("");
+        if (topicTitleText != null) topicTitleText.text = "";
+        if (questionText != null) questionText.text = "";
+        if (progressText != null) progressText.text = "";
+        if (feedbackText != null) feedbackText.text = "";
+    }
 
     public event Action<string> OnBehaviorCompleted;
 
@@ -73,6 +110,7 @@ public class BehaviorUIController : MonoBehaviour
         }
 
         currentTopicID = topicID;
+        viewContextVersion = ActiveAssessmentContext.Version;
         currentQuestions = questions;
         currentQuestionIndex = 0;
 
@@ -179,11 +217,14 @@ public class BehaviorUIController : MonoBehaviour
 
             additionalResponseInput.SetTextWithoutNotify(saved.writtenResponse ?? "");
         }
+
+        initialSelection = CurrentSelection;
+        initialWrittenResponse = additionalResponseInput.text;
     }
 
     private void OnContinueClicked()
     {
-        if (currentQuestions.Count == 0)
+        if (viewContextVersion != ActiveAssessmentContext.Version || !HasCurrentQuestion)
             return;
 
         BehaviorQuestion question = currentQuestions[currentQuestionIndex];

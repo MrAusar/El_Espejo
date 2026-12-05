@@ -5,7 +5,7 @@ using UnityEngine;
 
 public static class AssessmentLocalStorage
 {
-    private static string GetFilePath(string assessmentID, string role)
+    internal static string GetFilePath(string assessmentID, string role)
     {
         string safeID = MakeSafeFileName(assessmentID);
         string safeRole = MakeSafeFileName(role);

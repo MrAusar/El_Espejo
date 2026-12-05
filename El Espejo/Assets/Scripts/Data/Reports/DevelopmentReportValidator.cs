@@ -13,6 +13,15 @@ public static class DevelopmentReportValidator
             return false;
         }
 
+        string id = ActiveAssessmentContext.ResponseID;
+        if (id == null || report.assessmentID != id ||
+            report.reflectionData?.assessmentID != id || report.interpretationData?.assessmentID != id ||
+            report.behaviorData?.assessmentID != id || report.prioritizationData?.assessmentID != id)
+        {
+            Debug.LogError("El informe o sus secciones pertenecen a otro assessment.");
+            return false;
+        }
+
         bool managerValid = ValidateResponses(
             report.managerResponses,
             report.assessmentID,

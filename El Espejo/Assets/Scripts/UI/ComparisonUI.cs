@@ -40,6 +40,16 @@ public class ComparisonUI : MonoBehaviour
 
     [Header("List Settings")]
     private System.Collections.Generic.List<TopicComparisonResult> currentComparisons;
+    private string comparisonAssessmentID;
+    private int comparisonContextVersion;
+    private AssesmentResponses comparisonManagerResponses;
+    private AssesmentResponses comparisonBossResponses;
+    private readonly List<CompetencyRowUI> generatedRows = new List<CompetencyRowUI>();
+    private readonly List<GameObject> generatedChartRows = new List<GameObject>();
+    private string evidenceTopicID;
+    private Transform globalSummary;
+    private Transform[] summaryCards;
+    internal bool UsesAssessmentManager(AssessmentManager_script manager) => assessmentManager == manager;
 
     [Header("Filter Description")]
     [SerializeField] private TMP_Text filterDescriptionText;
@@ -82,6 +92,7 @@ public class ComparisonUI : MonoBehaviour
 
     private void Start()
     {
+        BindGlobalSummary();
         var backButton = completionPanel.transform
             .Find(CompletionCardPath + "/CompletionActionsContainer/BackToMainMenuButton")
             ?.GetComponent<Button>();
@@ -110,9 +121,85 @@ public class ComparisonUI : MonoBehaviour
         backToComparisonButton.onClick.AddListener(HideChart);
 
         chartPanel.SetActive(false);
+
+        // The scene contains an authored example row. Hide it without deleting it.
+        if (contentContainer != null)
+        {
+            foreach (Transform child in contentContainer)
+            {
+                if (child.GetComponent<CompetencyRowUI>() != null)
+                    child.gameObject.SetActive(false);
+            }
+        }
     }
 
+    private bool HasComparisonAccess(string id)
+    {
+        return id != null && assessmentManager != null && assessmentManager.IsLoadedFor(id) &&
+            permissionManager != null && permissionManager.HasPermission(UserPermission.ViewComparison) &&
+            assessmentManager.AreBothAssessmentsSubmitted() &&
+            assessmentManager.managerResponses.assesmentID == id &&
+            assessmentManager.managerResponses.participantRole == ManagerRole &&
+            assessmentManager.bossResponses.assesmentID == id &&
+            assessmentManager.bossResponses.participantRole == BossRole;
+    }
 
+    private bool RequireCurrentComparison()
+    {
+        if (currentComparisons != null && comparisonContextVersion == ActiveAssessmentContext.Version &&
+            HasComparisonAccess(comparisonAssessmentID) &&
+            comparisonManagerResponses == assessmentManager.managerResponses &&
+            comparisonBossResponses == assessmentManager.bossResponses)
+            return true;
+
+        InvalidateAssessmentContext();
+        return false;
+    }
+
+    internal void CloseResultPanels()
+    {
+        if (comparisonPanel != null) comparisonPanel.SetActive(false);
+        if (chartPanel != null) chartPanel.SetActive(false);
+        if (evidencePanel != null) evidencePanel.SetActive(false);
+    }
+
+    public void InvalidateAssessmentContext()
+    {
+        currentComparisons = null;
+        comparisonAssessmentID = null;
+        comparisonManagerResponses = null;
+        comparisonBossResponses = null;
+        returnMenuPanel = null;
+        evidenceTopicID = null;
+        activeFilter = "All";
+        currentPage = 0;
+
+        CloseResultPanels();
+        if (globalSummary != null)
+            globalSummary.gameObject.SetActive(false);
+        ClearComparisonRows();
+        ClearChartRows();
+
+        ClearText(statusText);
+        ClearText(strengthsCountText);
+        ClearText(opportunitiesCountText);
+        ClearText(blindSpotsCountText);
+        ClearText(pageText);
+        ClearText(filterDescriptionText);
+        ClearText(emptyStateText);
+        ClearText(evidenceCompetencyNameText);
+        ClearText(evidenceAScoreText);
+        ClearText(evidenceBScoreText);
+        ClearText(evidenceAText);
+        ClearText(evidenceBText);
+        if (previousButton != null) previousButton.interactable = false;
+        if (nextButton != null) nextButton.interactable = false;
+    }
+
+    private static void ClearText(TMP_Text target)
+    {
+        if (target != null) target.text = "";
+    }
 
     public void ShowComparison()
     {
@@ -121,38 +208,29 @@ public class ComparisonUI : MonoBehaviour
 
     public void ShowComparisonFromMenu(GameObject menuPanel, TMP_Text menuFeedback)
     {
-        if (permissionManager == null ||!permissionManager.HasPermission(UserPermission.ViewComparison))
-        {
-            Debug.LogWarning("Acceso denegado a la comparación.");
-
-            return;
-        }
+        InvalidateAssessmentContext();
         if (assessmentManager == null || comparisonPanel == null || statusText == null)
         {
             Debug.LogError("ComparisonUI: faltan referencias en el Inspector.");
             return;
         }
 
-        if (!assessmentManager.TryCompareManagerAndBoss(out var comparisons))
+        string id = ActiveAssessmentContext.ResponseID;
+        if (!HasComparisonAccess(id) || !assessmentManager.TryCompareManagerAndBoss(out var comparisons))
         {
-            if (menuPanel != null)
-            {
-                if (menuFeedback != null)
-                    menuFeedback.text = "No hay resultados completos para comparar.";
-                return;
-            }
-
-            returnMenuPanel = null;
-            statusText.text = "La comparación estará disponible cuando " + "ambas evaluaciones estén finalizadas.";
-
-            comparisonPanel.SetActive(true);
-            completionPanel.SetActive(false);
+            if (menuFeedback != null)
+                menuFeedback.text = "No hay resultados completos para comparar.";
+            Debug.LogWarning("Comparación bloqueada: verifica el assessment activo, los permisos y ambos envíos.");
             return;
         }
 
         statusText.text = "Comparación disponible. Competencias analizadas: " + comparisons.Count;
 
         currentComparisons = comparisons;
+        comparisonAssessmentID = id;
+        comparisonContextVersion = ActiveAssessmentContext.Version;
+        comparisonManagerResponses = assessmentManager.managerResponses;
+        comparisonBossResponses = assessmentManager.bossResponses;
         GenerateChartRows(currentComparisons);
 
         UpdateGlobalSummary(comparisons);
@@ -173,19 +251,15 @@ public class ComparisonUI : MonoBehaviour
 
     public void HideComparison()
     {
-        if (comparisonPanel != null)
-        {
-            comparisonPanel.SetActive(false);
-            if (returnMenuPanel != null)
-            {
-                returnMenuPanel.SetActive(true);
-                returnMenuPanel = null;
-            }
-            else
-            {
-                ShowCompletion();
-            }
-        }
+        if (!RequireCurrentComparison())
+            return;
+
+        GameObject destination = returnMenuPanel;
+        InvalidateAssessmentContext();
+        if (destination != null)
+            destination.SetActive(true);
+        else
+            ShowCompletion();
     }
 
     public void ShowCompletion()
@@ -197,7 +271,7 @@ public class ComparisonUI : MonoBehaviour
             bool hasSession = session != null && session.HasActiveSession;
             bool canCompare = session != null && session.HasRole(UserRole.Manager)
                 && permissionManager != null && permissionManager.HasPermission(UserPermission.ViewComparison);
-            bool bothSubmitted = assessmentManager != null && assessmentManager.AreBothAssessmentsSubmitted();
+            bool bothSubmitted = HasComparisonAccess(ActiveAssessmentContext.ResponseID);
 
             card.Find("CompletionActionsContainer/OpenComparisonButton")?.gameObject.SetActive(canCompare && bothSubmitted);
             card.Find("CompletionActionsContainer/RegresarAlSelectorDeRolBitton")?.gameObject.SetActive(hasSession);
@@ -216,11 +290,7 @@ public class ComparisonUI : MonoBehaviour
             return;
         }
 
-        // Eliminar las filas anteriores.
-        for (int i = contentContainer.childCount - 1; i >= 0; i--)
-        {
-            Destroy(contentContainer.GetChild(i).gameObject);
-        }
+        ClearComparisonRows();
 
         // Crear una fila por cada competencia.
         foreach (TopicComparisonResult result in comparisons)
@@ -239,54 +309,87 @@ public class ComparisonUI : MonoBehaviour
 
             rowUI.Setup(result);
             rowUI.OnEvidenceRequested += ShowEvidence;
+            generatedRows.Add(rowUI);
         }
 
         Debug.Log("ComparisonUI: filas generadas: " + comparisons.Count);
     }
 
+    private void ClearComparisonRows()
+    {
+        foreach (CompetencyRowUI row in generatedRows)
+        {
+            if (row == null) continue;
+            row.OnEvidenceRequested -= ShowEvidence;
+            row.gameObject.SetActive(false);
+            Destroy(row.gameObject);
+        }
+        generatedRows.Clear();
+    }
 
+
+    private void BindGlobalSummary()
+    {
+        if (comparisonPanel == null || strengthsCountText == null ||
+            opportunitiesCountText == null || blindSpotsCountText == null)
+        {
+            Debug.LogError("ComparisonUI: faltan contadores del resumen global.");
+            return;
+        }
+
+        // The existing counters are direct children of their cards, which share the summary container.
+        var cards = new[] { strengthsCountText.transform.parent, opportunitiesCountText.transform.parent,
+            blindSpotsCountText.transform.parent };
+        Transform summary = cards[0] != null ? cards[0].parent : null;
+        if (summary == null || summary == comparisonPanel.transform ||
+            !summary.IsChildOf(comparisonPanel.transform) || cards[0] == cards[1] ||
+            cards[0] == cards[2] || cards[1] == cards[2] ||
+            System.Array.Exists(cards, card => card == null || card.parent != summary))
+        {
+            Debug.LogError("ComparisonUI: los contadores no pertenecen a las tres tarjetas del resumen.");
+            return;
+        }
+
+        summaryCards = cards;
+        globalSummary = summary;
+        globalSummary.gameObject.SetActive(false);
+    }
 
     private void UpdateGlobalSummary(System.Collections.Generic.List<TopicComparisonResult> comparisons)
     {
+        if (globalSummary == null)
+            return;
+
         int strengthsCount = 0;
         int opportunitiesCount = 0;
         int blindSpotsCount = 0;
 
-        System.Collections.Generic.List<string> strengths = new System.Collections.Generic.List<string>();
-
         foreach (TopicComparisonResult result in comparisons)
         {
-            if (result.requiredLevelStatus == AssessmentManager_script.RequiredLevelStatus.BothMeetRequiredLevel)
-            {
+            if (IsStrength(result))
                 strengthsCount++;
-                strengths.Add("• " + result.topicTitle);
-            }
             else
-            {
                 opportunitiesCount++;
-            }
 
-            bool managerRatesHigher = result.perceptionAlignment == AssessmentManager_script.PerceptionAlignment.ManagerRatesHigher;
-
-            bool bossBelowRequired = result.bossAverage < result.requiredLevel;
-
-            if (managerRatesHigher && bossBelowRequired)
-            {
+            if (IsBlindSpot(result))
                 blindSpotsCount++;
-            }
         }
 
         strengthsCountText.text = strengthsCount.ToString();
         opportunitiesCountText.text = opportunitiesCount.ToString();
         blindSpotsCountText.text = blindSpotsCount.ToString();
 
-        //strengthsDescriptionText.text = "Competencias donde ambas evaluaciones alcanzan " + "el nivel requerido." + (strengths.Count > 0 ? string.Join("\n", strengths) : "Todavía no hay competencias identificadas.");
-
-        //opportunitiesDescriptionText.text = "Competencias donde una o ambas perspectivas " + "identifican una brecha respecto al nivel requerido.";
-
-        //blindSpotsDescriptionText.text = "Competencias donde te evalúas por encima de tu jefe " +  "y su evaluación señala que aún no alcanzas el nivel esperado.";
+        foreach (Transform card in summaryCards)
+            card.gameObject.SetActive(true);
+        globalSummary.gameObject.SetActive(true);
     }
 
+    private static bool IsStrength(TopicComparisonResult result) =>
+        result.requiredLevelStatus == RequiredLevelStatus.BothMeetRequiredLevel;
+
+    private static bool IsBlindSpot(TopicComparisonResult result) =>
+        result.perceptionAlignment == PerceptionAlignment.ManagerRatesHigher &&
+        result.bossAverage < result.requiredLevel;
 
     private System.Collections.Generic.List<TopicComparisonResult>
         GetFilteredComparisons()
@@ -307,15 +410,15 @@ public class ComparisonUI : MonoBehaviour
                     break;
 
                 case "Strengths":
-                    include = result.requiredLevelStatus == AssessmentManager_script.RequiredLevelStatus.BothMeetRequiredLevel;
+                    include = IsStrength(result);
                     break;
 
                 case "Opportunities":
-                    include = result.requiredLevelStatus != AssessmentManager_script.RequiredLevelStatus.BothMeetRequiredLevel;
+                    include = !IsStrength(result);
                     break;
 
                 case "BlindSpots":
-                    include = result.perceptionAlignment == AssessmentManager_script.PerceptionAlignment.ManagerRatesHigher && result.bossAverage < result.requiredLevel;
+                    include = IsBlindSpot(result);
                     break;
             }
 
@@ -420,7 +523,7 @@ public class ComparisonUI : MonoBehaviour
 
     private void ShowEvidence(TopicComparisonResult result)
     {
-        if (result == null)
+        if (!RequireCurrentComparison() || result == null || !currentComparisons.Contains(result))
             return;
 
         var selectedTopic = assessmentManager.assessmentData.topics
@@ -452,10 +555,31 @@ public class ComparisonUI : MonoBehaviour
 
         comparisonPanel.SetActive(false);
         evidencePanel.SetActive(true);
+
+        if (evidenceTopicID != result.topicID)
+        {
+            evidenceTopicID = result.topicID;
+            Canvas.ForceUpdateCanvases();
+            ResetEvidenceScroll(evidenceAText);
+            ResetEvidenceScroll(evidenceBText);
+        }
+    }
+
+    private static void ResetEvidenceScroll(TMP_Text evidenceText)
+    {
+        ScrollRect scroll = evidenceText.GetComponentInParent<ScrollRect>();
+        if (scroll == null)
+            return;
+
+        scroll.StopMovement();
+        scroll.verticalNormalizedPosition = 1;
     }
 
     private void HideEvidence()
     {
+        if (!RequireCurrentComparison())
+            return;
+
         evidencePanel.SetActive(false);
         comparisonPanel.SetActive(true);
     }
@@ -508,16 +632,13 @@ public class ComparisonUI : MonoBehaviour
             return;
         }
 
-        // Limpiar filas anteriores.
-        foreach (Transform child in chartContentContainer)
-        {
-            Destroy(child.gameObject);
-        }
+        ClearChartRows();
 
         // Crear una fila por competencia.
         foreach (TopicComparisonResult result in comparisons)
         {
             GameObject rowObject = Instantiate(  competencyChartRowPrefab, chartContentContainer);
+            generatedChartRows.Add(rowObject);
 
             CompetencyChartRowUI rowUI = rowObject.GetComponent<CompetencyChartRowUI>();
 
@@ -533,11 +654,24 @@ public class ComparisonUI : MonoBehaviour
         Debug.Log("ComparisonUI: filas gráficas generadas: " + comparisons.Count );
     }
 
+    private void ClearChartRows()
+    {
+        foreach (GameObject row in generatedChartRows)
+        {
+            if (row == null) continue;
+            row.SetActive(false);
+            Destroy(row);
+        }
+        generatedChartRows.Clear();
+    }
 
     //BOTONES
 
     private void PreviousPage()
     {
+        if (!RequireCurrentComparison())
+            return;
+
         if (currentPage > 0)
         {
             currentPage--;
@@ -546,6 +680,9 @@ public class ComparisonUI : MonoBehaviour
     }
     private void NextPage()
     {
+        if (!RequireCurrentComparison())
+            return;
+
         currentPage++;
 
         RefreshCompetencyList();
@@ -573,6 +710,9 @@ public class ComparisonUI : MonoBehaviour
 
     private void SetFilter(string filter)
     {
+        if (!RequireCurrentComparison())
+            return;
+
         activeFilter = filter;
         currentPage = 0;
 
@@ -581,12 +721,18 @@ public class ComparisonUI : MonoBehaviour
 
     private void ShowChart()
     {
+        if (!RequireCurrentComparison())
+            return;
+
         comparisonPanel.SetActive(false);
         chartPanel.SetActive(true);
     }
 
     private void HideChart()
     {
+        if (!RequireCurrentComparison())
+            return;
+
         chartPanel.SetActive(false);
         comparisonPanel.SetActive(true);
     }

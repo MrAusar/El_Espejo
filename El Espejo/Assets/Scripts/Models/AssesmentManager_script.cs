@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System;
+using static AssessmentRegistry;
 using UnityEngine;
 using static AssessmentManager_script;
 
@@ -14,7 +16,16 @@ public class AssessmentManager_script : MonoBehaviour
     public const string ManagerRole = "Manager";
     public const string BossRole = "Boss";
 
-    public bool IsInitialized { get; private set; }
+    public string LoadedAssessmentID { get; private set; }
+    private int loadedContextVersion;
+    public bool IsInitialized => IsLoadedFor(ActiveAssessmentContext.ResponseID);
+
+    public bool IsLoadedFor(string assessmentID)
+    {
+        return assessmentID != null && LoadedAssessmentID == assessmentID &&
+            loadedContextVersion == ActiveAssessmentContext.Version &&
+            ActiveAssessmentContext.ResponseID == assessmentID;
+    }
 
 
     public enum PerceptionAlignment
@@ -70,56 +81,119 @@ public class AssessmentManager_script : MonoBehaviour
     [SerializeField]
     private RolePermissionManager permissionManager;
 
+    internal void InvalidateResponses()
+    {
+        LoadedAssessmentID = null;
+        assessmentData = null;
+        managerResponses = null;
+        bossResponses = null;
+    }
+
     public void InitializeAssessment(string assessmentID)
     {
-        IsInitialized = false;
+        if (!IsAcceptableID(assessmentID) || ActiveAssessmentContext.ResponseID != assessmentID)
+        {
+            Debug.LogError("No se puede cargar una evaluación ajena al contexto actual.");
+            return;
+        }
+
+        InvalidateResponses();
+        if (TryPrepareResponses(assessmentID, out var prepared) == PreparationStatus.Ready)
+            InstallPreparedResponses(prepared);
+    }
+
+    internal enum PreparationStatus { Ready, InvalidResponses, StorageError, InitializationError }
+
+    internal sealed class PreparedResponses
+    {
+        internal string ID;
+        internal AssesmentData Catalog;
+        internal AssesmentResponses Manager;
+        internal AssesmentResponses Boss;
+    }
+
+    internal PreparationStatus TryPrepareResponses(string assessmentID, out PreparedResponses prepared)
+    {
+        prepared = null;
+        if (!IsAcceptableID(assessmentID))
+            return PreparationStatus.InvalidResponses;
 
         if (csvLoader == null)
         {
             Debug.LogError("No se ha asignado AssessmentCsvLoader.");
-            return;
+            return PreparationStatus.InitializationError;
         }
 
-        assessmentData = csvLoader.LoadAssessment();
+        AssesmentData catalog = csvLoader.LoadAssessment();
+        if (catalog == null || catalog.topics.Count == 0)
+            return PreparationStatus.InitializationError;
 
-        if (assessmentData == null)
-            return;
+        PreparationStatus status = ReadResponses(assessmentID, ManagerRole, out var manager);
+        if (status != PreparationStatus.Ready)
+            return status;
+        status = ReadResponses(assessmentID, BossRole, out var boss);
+        if (status != PreparationStatus.Ready)
+            return status;
 
-        managerResponses = AssessmentLocalStorage.Load(assessmentID,ManagerRole);
-
-        bossResponses = AssessmentLocalStorage.Load(assessmentID,BossRole);
-
-        // Crear una evaluación nueva si no hay datos guardados válidos.
-        if (managerResponses == null || managerResponses.assesmentID != assessmentID || managerResponses.participantRole != ManagerRole)
+        prepared = new PreparedResponses
         {
-            managerResponses = new AssesmentResponses
-            {
-                assesmentID = assessmentID,
-                participantRole = ManagerRole
-            };
-        }
+            ID = assessmentID,
+            Catalog = catalog,
+            Manager = manager ?? CreateResponses(assessmentID, ManagerRole),
+            Boss = boss ?? CreateResponses(assessmentID, BossRole)
+        };
+        return PreparationStatus.Ready;
+    }
 
-        if (bossResponses == null ||
-            bossResponses.assesmentID != assessmentID ||
-            bossResponses.participantRole != BossRole)
+    internal void InstallPreparedResponses(PreparedResponses prepared)
+    {
+        assessmentData = prepared.Catalog;
+        managerResponses = prepared.Manager;
+        bossResponses = prepared.Boss;
+        loadedContextVersion = ActiveAssessmentContext.Version;
+        LoadedAssessmentID = prepared.ID;
+    }
+
+    private static PreparationStatus ReadResponses(string id, string role, out AssesmentResponses responses)
+    {
+        responses = null;
+        try
         {
-            bossResponses = new AssesmentResponses
-            {
-                assesmentID = assessmentID,
-                participantRole = BossRole
-            };
+            ResponseStatus status = ReadResponse(id, role, out responses);
+            if (status == ResponseStatus.Missing ||
+                (status == ResponseStatus.Valid && !responses.responses.Exists(answer => answer == null)))
+                return PreparationStatus.Ready;
+
+            Debug.LogError($"El archivo de respuestas de {role} es incompatible o está dañado.");
+            return PreparationStatus.InvalidResponses;
+        }
+        catch (Exception exception) when (exception is System.IO.IOException ||
+            exception is UnauthorizedAccessException || exception is System.Security.SecurityException)
+        {
+            Debug.LogError($"No se pudo leer el archivo de respuestas de {role}. Tipo de error: {exception.GetType().Name}.");
+            return PreparationStatus.StorageError;
+        }
+    }
+
+    private bool CanWriteResponses(AssesmentResponses participant, string role)
+    {
+        if (!IsInitialized || participant == null || participant.assesmentID != LoadedAssessmentID ||
+            participant.participantRole != role)
+        {
+            Debug.LogError("Guardado bloqueado: el contexto, la evaluación cargada y las respuestas deben coincidir.");
+            return false;
         }
 
-        // Protegernos ante una lista de respuestas inexistente.
-        if (managerResponses.responses == null)
-            managerResponses.responses = new List<QuestionResponses>();
+        if (ReadResponses(LoadedAssessmentID, role, out var saved) != PreparationStatus.Ready)
+            return false;
 
-        if (bossResponses.responses == null)
-            bossResponses.responses = new List<QuestionResponses>();
+        if (saved != null && saved.isSubmitted)
+        {
+            Debug.LogWarning("Guardado bloqueado: la evaluación guardada ya fue enviada.");
+            return false;
+        }
 
-        IsInitialized = true;
-
-        Debug.Log("AssessmentManager inicializado correctamente.");
+        return true;
     }
 
     private AssesmentResponses CreateResponses(string assessmentID, string role)
@@ -136,9 +210,6 @@ public class AssessmentManager_script : MonoBehaviour
 
     public bool RegisterAnswer(string role, string questionID, int score, string evidence = "")
     {
-        if (!IsInitialized)
-            return false;
-
         if (!CanModifyAssessment(role))
         {
             Debug.LogWarning( $"Acceso denegado al guardar respuestas de: {role}");
@@ -148,7 +219,7 @@ public class AssessmentManager_script : MonoBehaviour
 
         AssesmentResponses participant = GetResponses(role);
 
-        if (participant == null || participant.isSubmitted)
+        if (!CanWriteResponses(participant, role) || participant.isSubmitted)
             return false;
 
         if (score < 1 || score > 5)
@@ -174,8 +245,9 @@ public class AssessmentManager_script : MonoBehaviour
 
         // Actualiza la respuesta si ya existe; de lo contrario, la crea.
         QuestionResponses answer = participant.responses.Find(r => r.questionID == questionID);
+        bool isNew = answer == null;
 
-        if (answer == null)
+        if (isNew)
         {
             answer = new QuestionResponses
             {
@@ -185,12 +257,21 @@ public class AssessmentManager_script : MonoBehaviour
             participant.responses.Add(answer);
         }
 
+        int previousScore = answer.score;
+        string previousEvidence = answer.evidence;
         answer.score = score;
         answer.evidence = cleanEvidence;
 
         if (!AssessmentLocalStorage.Save(participant))
         {
-            Debug.LogWarning("La respuesta se registró en memoria, " + "pero no se pudo guardar en disco.");
+            if (isNew)
+                participant.responses.Remove(answer);
+            else
+            {
+                answer.score = previousScore;
+                answer.evidence = previousEvidence;
+            }
+            return false;
         }
 
         return true;
@@ -413,12 +494,9 @@ public class AssessmentManager_script : MonoBehaviour
 
             return false;
         }
-        if (!IsInitialized)
-            return false;
-
         AssesmentResponses participant = GetResponses(role);
 
-        if (participant == null || participant.isSubmitted)
+        if (!CanWriteResponses(participant, role) || participant.isSubmitted)
         {
             Debug.LogWarning(
                 "No se puede enviar: participante inexistente o evaluación ya enviada."
@@ -562,7 +640,7 @@ public class AssessmentManager_script : MonoBehaviour
         }
     }
 
-    private bool CanModifyAssessment(string role)
+    internal bool CanModifyAssessment(string role)
     {
         if (sessionManager == null || permissionManager == null)
         {

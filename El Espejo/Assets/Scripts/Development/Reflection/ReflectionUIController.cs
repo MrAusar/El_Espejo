@@ -32,6 +32,23 @@ public class ReflectionUIController : MonoBehaviour
 
     private string activeTopicID;
 
+    internal bool HasUnsavedAnswer => activeTopicID != null && answerInputField != null &&
+        !string.IsNullOrWhiteSpace(answerInputField.text);
+
+    internal void InvalidateAssessmentContext()
+    {
+        activeTopicID = null;
+        if (reflectionManager != null) reflectionManager.InvalidateAssessmentContext();
+        if (answerInputField != null) answerInputField.SetTextWithoutNotify("");
+        if (topicTitleText != null) topicTitleText.text = "";
+        if (stageTitleText != null) stageTitleText.text = "";
+        if (questionText != null) questionText.text = "";
+        if (progressText != null) progressText.text = "";
+        if (feedbackText != null) feedbackText.text = "";
+        if (transitionTitleText != null) transitionTitleText.text = "";
+        if (transitionDescriptionText != null) transitionDescriptionText.text = "";
+    }
+
     [Header("Next Experience")]
     [SerializeField]
     private InterpretationUIController interpretationUIController;
@@ -90,19 +107,18 @@ public class ReflectionUIController : MonoBehaviour
     private void ShowCurrentQuestion()
     {
         ReflectionQuestion question = reflectionManager.GetCurrentQuestion();
+        if (question == null)
+        {
+            Debug.LogWarning("No hay una pregunta activa.");
+            return;
+        }
+
         Debug.Log(
             $"[REFLECTION UI] " +
             $"Topic: {question.topicID} | " +
             $"Stage: {question.reflectionStage} | " +
             $"Question ID: {question.questionID} | " +
             $"Texto: '{question.questionText}'");
-
-        if (question == null)
-        {
-            Debug.LogWarning( "No hay una pregunta activa." );
-
-            return;
-        }
 
         reflectionPanel.SetActive(true);
         transitionPanel.SetActive(false);
@@ -124,7 +140,7 @@ public class ReflectionUIController : MonoBehaviour
 
         feedbackText.text = "";
 
-        answerInputField.text = "";
+        answerInputField.SetTextWithoutNotify("");
 
         continueButton.interactable = true;
 
@@ -346,6 +362,7 @@ public class ReflectionUIController : MonoBehaviour
             return;
         }
 
+        answerInputField.SetTextWithoutNotify("");
         Debug.Log( $"Respuesta guardada: {currentQuestion.questionID}" );
 
         // Intentar avanzar a la siguiente pregunta.

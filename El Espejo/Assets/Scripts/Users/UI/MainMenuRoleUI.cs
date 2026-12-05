@@ -16,6 +16,7 @@ public class MainMenuRoleUI : MonoBehaviour
     [SerializeField] private Button assessmentStatusButton;
     [SerializeField] private Button hrChangeRoleButton;
     [SerializeField] private Button changeRoleButton;
+    [SerializeField] private Button changeAssessmentButton;
 
     private GameObject menuPanel;
     private GameObject primaryActionsGroup;
@@ -92,16 +93,18 @@ public class MainMenuRoleUI : MonoBehaviour
     {
         UserRole role = sessionManager != null ? sessionManager.CurrentRole : UserRole.None;
         bool isManager = role == UserRole.Manager;
-        bool canAnswer = (isManager && HasPermission(UserPermission.AnswerSelfAssessment))
-            || (role == UserRole.Boss && HasPermission(UserPermission.AnswerBossAssessment));
-        bool canViewResults = isManager && HasPermission(UserPermission.ViewComparison);
-        bool canOpenDevelopment = isManager && HasPermission(UserPermission.AccessDevelopment);
+        bool ready = assessmentManager != null && assessmentManager.IsLoadedFor(ActiveAssessmentContext.ActiveID);
+        bool canAnswer = ready && ((isManager && HasPermission(UserPermission.AnswerSelfAssessment))
+            || (role == UserRole.Boss && HasPermission(UserPermission.AnswerBossAssessment)));
+        bool canViewResults = ready && isManager && HasPermission(UserPermission.ViewComparison);
+        bool canOpenDevelopment = ready && isManager && HasPermission(UserPermission.AccessDevelopment);
 
         SetButtonVisible(startAssessmentButton, canAnswer);
         SetButtonVisible(viewResultsButton, canViewResults);
         SetButtonVisible(openDevelopmentButton, canOpenDevelopment);
         SetButtonVisible(selectRoleButton, role == UserRole.None);
         SetButtonVisible(changeRoleButton, role != UserRole.None);
+        SetButtonVisible(changeAssessmentButton, ready && (isManager || role == UserRole.Boss));
         SetButtonVisible(continueAssessmentButton, false);
         SetButtonVisible(openComparisonButton, false);
         SetButtonVisible(manageAssessmentsButton, false);
@@ -126,8 +129,12 @@ public class MainMenuRoleUI : MonoBehaviour
         if (sessionManager == null || !sessionManager.HasRole(UserRole.Manager) || !HasPermission(permission))
             return false;
 
-        if (assessmentManager != null && !assessmentManager.IsInitialized)
-            assessmentManager.InitializeAssessment(AssessmentIdentity.GetCurrentAssessmentID());
+        if (assessmentManager == null || !assessmentManager.IsLoadedFor(ActiveAssessmentContext.ActiveID))
+        {
+            if (feedbackText != null)
+                feedbackText.text = "Abre una evaluación para continuar.";
+            return false;
+        }
 
         bool submitted = assessmentManager != null && assessmentManager.AreBothAssessmentsSubmitted();
         if (feedbackText != null)

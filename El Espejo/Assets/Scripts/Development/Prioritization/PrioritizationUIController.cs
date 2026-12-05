@@ -31,6 +31,16 @@ public class PrioritizationUIController : MonoBehaviour
     private Button confirmButton;
 
     private readonly Dictionary<string, Toggle> topicToggles =new Dictionary<string, Toggle>();
+    private int? viewContextVersion;
+
+    internal void InvalidateAssessmentContext()
+    {
+        viewContextVersion = null;
+        ClearTopics();
+        if (selectedCountText != null) selectedCountText.text = "";
+        if (feedbackText != null) feedbackText.text = "";
+        if (confirmButton != null) confirmButton.interactable = false;
+    }
 
     public event Action OnPrioritiesConfirmed;
 
@@ -70,6 +80,7 @@ public class PrioritizationUIController : MonoBehaviour
         }
 
         ClearTopics();
+        viewContextVersion = ActiveAssessmentContext.Version;
 
         foreach (DevelopmentTopicSummary topic in topics)
         {
@@ -109,7 +120,12 @@ public class PrioritizationUIController : MonoBehaviour
 
             topicToggles.Add(topicID, newToggle);
 
-            newToggle.onValueChanged.AddListener(isOn => OnTopicSelected(topicID, isOn));
+            newToggle.onValueChanged.AddListener(isOn =>
+            {
+                if (viewContextVersion == ActiveAssessmentContext.Version &&
+                    topicToggles.TryGetValue(topicID, out Toggle currentToggle) && currentToggle == newToggle)
+                    OnTopicSelected(topicID, isOn);
+            });
         }
 
         feedbackText.text = "";
@@ -159,6 +175,9 @@ public class PrioritizationUIController : MonoBehaviour
 
     private void ConfirmPriorities()
     {
+        if (viewContextVersion != ActiveAssessmentContext.Version)
+            return;
+
         if (!prioritizationManager.HasValidPriorities())
         {
             feedbackText.text = "Selecciona al menos una competencia válida.";
@@ -175,7 +194,10 @@ public class PrioritizationUIController : MonoBehaviour
         foreach (Toggle toggle in topicToggles.Values)
         {
             if (toggle != null)
+            {
+                toggle.gameObject.SetActive(false);
                 Destroy(toggle.gameObject);
+            }
         }
 
         topicToggles.Clear();

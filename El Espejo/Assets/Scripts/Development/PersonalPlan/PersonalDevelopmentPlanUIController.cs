@@ -71,25 +71,24 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
 
     [SerializeField]
     private AssessmentManager_script assessmentManager;
+    private int? viewContextVersion;
 
-    private void Awake()
+    internal void InvalidateAssessmentContext()
     {
-        if (savePlanButton != null)
-        {
-            savePlanButton.onClick.AddListener(OnSavePlanClicked);
-        }
+        viewContextVersion = null;
+        if (resultsContentText != null) resultsContentText.text = "";
+        if (prioritiesContentText != null) prioritiesContentText.text = "";
+        if (feedbackText != null) feedbackText.text = "";
+        if (reflectionContentText != null) reflectionContentText.text = "";
+        if (interpretationContentText != null) interpretationContentText.text = "";
+        if (behaviorContentText != null) behaviorContentText.text = "";
+        if (resourcesContentText != null) resourcesContentText.text = "";
+        if (planStatusText != null) planStatusText.text = "";
     }
-    private void OnDestroy()
-    {
-        if (savePlanButton != null)
-        {
-            savePlanButton.onClick.RemoveListener( OnSavePlanClicked);
-        }
-    }
+
     public bool OpenPlan()
     {
         if (planManager == null ||
-            planManager.CurrentPlan == null ||
             planPanel == null ||
             resultsContentText == null ||
             prioritiesContentText == null)
@@ -99,8 +98,18 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
             return false;
         }
 
+        if (!planManager.HasPlanPermission(UserPermission.ViewPersonalPlan) ||
+            !HasMatchingPlan() || !assessmentManager.AreBothAssessmentsSubmitted())
+        {
+            planPanel.SetActive(false);
+            InvalidateAssessmentContext();
+            Debug.LogWarning("Acceso denegado al Plan Personal de Desarrollo para la sesión o evaluación actual.");
+            return false;
+        }
+
         // Reconstruir el resumen desde las evaluaciones.
-        planManager.BuildAssessmentSummary();
+        if (!planManager.BuildAssessmentSummary())
+            return false;
 
         PersonalDevelopmentPlanData plan = planManager.CurrentPlan;
 
@@ -127,6 +136,7 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
             feedbackText.text = "";
 
         planPanel.SetActive(true);
+        viewContextVersion = ActiveAssessmentContext.Version;
 
         Debug.Log("Plan Personal de Desarrollo abierto correctamente.");
 
@@ -482,24 +492,30 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
                   "prioridades completadas)";
     }
 
-    private void OnSavePlanClicked()
+    private bool HasMatchingPlan()
     {
-        if (planManager == null)
-        {
-            Debug.LogWarning("PersonalDevelopmentPlanManager no asignado.");
-
-            return;
-        }
-
-        bool saved = planManager.SaveCurrentPlan();
-
-        if (feedbackText != null)
-        {
-            feedbackText.text = saved
-                ? "Tu progreso se guardó correctamente."
-                : "No se pudo guardar tu progreso.";
-        }
+        string id = ActiveAssessmentContext.ActiveID;
+        return assessmentManager != null && assessmentManager.IsLoadedFor(id) &&
+            PersonalDevelopmentPlanStorage.MatchesAssessment(planManager.CurrentPlan, id);
     }
+
+    internal bool TrySaveOpenPlan()
+    {
+        if (savePlanButton == null || planPanel == null || !planPanel.activeInHierarchy)
+            return false;
+
+        bool saved = planManager != null &&
+            planManager.HasPlanPermission(UserPermission.AccessDevelopment) &&
+            viewContextVersion == ActiveAssessmentContext.Version &&
+            HasMatchingPlan() &&
+            planManager.SaveCurrentPlan();
+
+        if (!saved && feedbackText != null)
+            feedbackText.text = "No se pudo guardar tu progreso.";
+
+        return saved;
+    }
+
     public void VerifyDevelopmentReport()
     {
         if (planManager == null)
@@ -686,9 +702,10 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
             return;
         }
 
-        if (assessmentManager.assessmentData == null)
+        if (assessmentManager != planManager.assessmentManager ||
+            !assessmentManager.IsLoadedFor(report.assessmentID) || assessmentManager.assessmentData == null)
         {
-            Debug.LogWarning( "No se encontraron los datos de competencias y preguntas.");
+            Debug.LogError("El catálogo de preguntas y el informe deben pertenecer al mismo assessment.");
             return;
         }
 
@@ -737,22 +754,10 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
 
     public void VerifyComparisonExport()
     {
-        if (assessmentManager == null)
-        {
-            Debug.LogWarning(
-                "AssessmentManager no está asignado."
-            );
+        if (planManager == null ||
+            !planManager.TryGenerateDevelopmentReport(out var report) ||
+            !planManager.TryGetReportComparisons(assessmentManager, report, out var comparisons))
             return;
-        }
-
-        if (!assessmentManager.TryCompareManagerAndBoss(
-                out List<TopicComparisonResult> comparisons))
-        {
-            Debug.LogWarning(
-                "No se pudieron obtener las comparaciones."
-            );
-            return;
-        }
 
         List<ComparisonExportRow> rows =
             ComparisonExportBuilder.BuildRows(comparisons);
@@ -903,40 +908,21 @@ public class PersonalDevelopmentPlanUIController : MonoBehaviour
         }
     }
 
+    internal void ShowWorkbookFeedback(string message)
+    {
+        if (planPanel != null && planPanel.activeInHierarchy && feedbackText != null)
+            feedbackText.text = message;
+    }
+
     public void VerifyExcelWorkbook()
     {
-        if (planManager == null || assessmentManager == null)
+        if (!ExcelWorkbookBuilder.TryBuildForContext(planManager, assessmentManager, out var workbook, out var message))
         {
-            Debug.LogWarning("Faltan referencias.");
+            ShowWorkbookFeedback(message);
             return;
         }
 
-        if (!planManager.TryGenerateDevelopmentReport(
-                out DevelopmentReportData report))
-        {
-            Debug.LogWarning("No se pudo generar el informe.");
-            return;
-        }
-
-        if (!assessmentManager.TryCompareManagerAndBoss(
-                out List<TopicComparisonResult> comparisons))
-        {
-            Debug.LogWarning("No se pudieron comparar las evaluaciones.");
-            return;
-        }
-
-        bool generated = ExcelWorkbookBuilder.TryBuild(
-            report,
-            assessmentManager.assessmentData,
-            comparisons,
-            out ExcelWorkbookData workbook
-        );
-
-        if (!generated)
-        {
-            Debug.LogWarning("No se pudo preparar el libro Excel.");
-            return;
-        }
+        ShowWorkbookFeedback("Informe verificado correctamente");
 
         Debug.Log(
             "=== LIBRO EXCEL ===\n" +

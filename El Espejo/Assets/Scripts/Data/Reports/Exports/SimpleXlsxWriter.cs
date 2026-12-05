@@ -9,6 +9,60 @@ using System.Xml;
 
 public static class SimpleXlsxWriter
 {
+    internal sealed class WorkbookWriteException : IOException
+    {
+        internal WorkbookWriteException(string message, Exception cause) : base(message, cause) { }
+    }
+
+    private static void PublishWorkbook(string filePath, Action<ZipArchive> writeZip)
+    {
+        string destination = Path.GetFullPath(filePath);
+        string temporary = Path.Combine(Path.GetDirectoryName(destination), $".espejo-{Guid.NewGuid():N}.tmp");
+        bool ownsTemporary = false;
+        string failure = "No se pudo crear el archivo temporal de Excel.";
+
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                ownsTemporary = true;
+                failure = "No se pudo completar la escritura del libro Excel.";
+                using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+                    writeZip(zip);
+
+                stream.Flush(flushToDisk: true);
+                if (stream.Length == 0)
+                    throw new IOException("El paquete XLSX está vacío.");
+            }
+
+            failure = "No se pudo publicar el Excel. Comprueba que la ubicación esté disponible.";
+            if (!File.Exists(temporary))
+                throw new IOException("El archivo temporal ya no está disponible.");
+
+            // Both names are in the same directory. The two-argument Move rejects an existing destination.
+            File.Move(temporary, destination);
+            ownsTemporary = false;
+        }
+        catch (Exception error)
+        {
+            throw new WorkbookWriteException(failure, error);
+        }
+        finally
+        {
+            if (ownsTemporary)
+            {
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception cleanup) when (cleanup is IOException || cleanup is UnauthorizedAccessException)
+                {
+                    UnityEngine.Debug.LogWarning($"No se pudo limpiar el temporal de Excel '{temporary}': {cleanup.Message}");
+                }
+            }
+        }
+    }
+
     private const string SpreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     public static void CreateSummaryFile( string filePath, List<ComparisonExportRow> rows)
@@ -16,8 +70,7 @@ public static class SimpleXlsxWriter
         if (rows == null || rows.Count != 13)
             throw new ArgumentException( "El resumen debe contener 13 competencias.");
 
-        using (FileStream file = new FileStream(filePath, FileMode.CreateNew))
-        using (ZipArchive zip = new ZipArchive( file, ZipArchiveMode.Create))
+        PublishWorkbook(filePath, zip =>
         {
             AddEntry(zip, "[Content_Types].xml",
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
@@ -49,7 +102,7 @@ public static class SimpleXlsxWriter
 
             AddEntry(zip, "xl/worksheets/sheet1.xml",
                 BuildSummarySheet(rows));
-        }
+        });
     }
 
 
@@ -70,10 +123,7 @@ public static class SimpleXlsxWriter
             );
         }
 
-        using (FileStream file = new FileStream(
-            filePath, FileMode.CreateNew))
-        using (ZipArchive zip = new ZipArchive(
-            file, ZipArchiveMode.Create))
+        PublishWorkbook(filePath, zip =>
         {
             // Tipos de contenido del archivo XLSX.
             AddEntry(zip, "[Content_Types].xml",
@@ -125,7 +175,7 @@ public static class SimpleXlsxWriter
             // Tercera hoja: respuestas del jefe.
             AddEntry(zip, "xl/worksheets/sheet3.xml",
                 BuildAssessmentSheet(workbook.bossRows));
-        }
+        });
     }
 
 
@@ -512,10 +562,7 @@ public static class SimpleXlsxWriter
         workbookXml.Append("</sheets></workbook>");
         relationships.Append("</Relationships>");
 
-        using (FileStream file = new FileStream(
-            filePath, FileMode.CreateNew))
-        using (ZipArchive zip = new ZipArchive(
-            file, ZipArchiveMode.Create))
+        PublishWorkbook(filePath, zip =>
         {
             AddEntry(zip, "[Content_Types].xml",
                 contentTypes.ToString());
@@ -542,7 +589,7 @@ public static class SimpleXlsxWriter
                     sheets[i]
                 );
             }
-        }
+        });
     }
 
     private static string BuildAnalysisSheet(

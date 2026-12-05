@@ -6,11 +6,42 @@ public class AssessmentNavigation : MonoBehaviour
     [SerializeField] private AssessmentManager_script assessmentManager;
 
     private string currentRole;
+    private string navigationAssessmentID;
+    private int navigationContextVersion;
+    private int savedScore;
+    private string savedEvidence = "";
 
     private int currentTopicIndex;
     private int currentQuestionIndex;
 
-    public bool IsNavigationStarted { get; private set; }
+    public bool IsNavigationStarted => assessmentManager != null &&
+        navigationContextVersion == ActiveAssessmentContext.Version &&
+        assessmentManager.IsLoadedFor(navigationAssessmentID);
+
+    internal bool HasUnsavedAnswer => navigationAssessmentID != null &&
+        (CurrentScore != savedScore || CurrentEvidence != savedEvidence);
+    internal bool HasQuestionnaireState => navigationAssessmentID != null;
+    internal bool UsesAssessmentManager(AssessmentManager_script manager) => assessmentManager == manager;
+    internal bool CanSaveDraft => IsNavigationStarted && !CurrentRoleIsSubmitted() &&
+        assessmentManager.CanModifyAssessment(currentRole) && CurrentScore >= 1 && CurrentScore <= 5 &&
+        CurrentEvidence.Trim().Length >= 20;
+
+    internal void EndNavigation()
+    {
+        navigationAssessmentID = null;
+        currentRole = null;
+        currentTopicIndex = 0;
+        currentQuestionIndex = 0;
+        CurrentScore = savedScore = 0;
+        CurrentEvidence = savedEvidence = "";
+    }
+
+    internal void InvalidateAssessmentContext()
+    {
+        EndNavigation();
+        if (assessmentManager != null)
+            assessmentManager.InvalidateResponses();
+    }
 
 
     public int CurrentScore { get; private set; }
@@ -75,6 +106,11 @@ public class AssessmentNavigation : MonoBehaviour
                 "y que la evidencia tenga al menos 20 caracteres."
             );
         }
+        else
+        {
+            savedScore = CurrentScore;
+            savedEvidence = CurrentEvidence;
+        }
 
         return saved;
     }
@@ -83,6 +119,8 @@ public class AssessmentNavigation : MonoBehaviour
     {
         CurrentScore = 0;
         CurrentEvidence = "";
+        savedScore = 0;
+        savedEvidence = "";
 
         if (!IsNavigationStarted)
             return;
@@ -101,8 +139,8 @@ public class AssessmentNavigation : MonoBehaviour
 
         if (existing != null)
         {
-            CurrentScore = existing.score;
-            CurrentEvidence = existing.evidence ?? "";
+            CurrentScore = savedScore = existing.score;
+            CurrentEvidence = savedEvidence = existing.evidence ?? "";
         }
     }
 
@@ -198,19 +236,35 @@ public class AssessmentNavigation : MonoBehaviour
             return false;
         }
 
-        if (!assessmentManager.IsInitialized)
+        if (assessmentID == null || assessmentID != ActiveAssessmentContext.ResponseID)
+        {
+            Debug.LogError("No se puede navegar una evaluación ajena al contexto actual.");
+            return false;
+        }
+
+        if (HasUnsavedAnswer)
+        {
+            if (IsNavigationStarted && navigationAssessmentID == assessmentID && currentRole == role)
+                return true; // Resume the pending edit for the same assessment and role.
+
+            Debug.LogWarning("Resuelve la respuesta pendiente antes de iniciar otra evaluación.");
+            return false;
+        }
+
+        if (!assessmentManager.IsLoadedFor(assessmentID))
         {
             assessmentManager.InitializeAssessment(assessmentID);
         }
 
-        if (!assessmentManager.IsInitialized)
+        if (!assessmentManager.IsLoadedFor(assessmentID))
             return false;
 
         currentRole = role;
         currentTopicIndex = 0;
         currentQuestionIndex = 0;
 
-        IsNavigationStarted = true;
+        navigationAssessmentID = assessmentID;
+        navigationContextVersion = ActiveAssessmentContext.Version;
         LoadCurrentAnswer();
         ShowCurrentQuestion();
 

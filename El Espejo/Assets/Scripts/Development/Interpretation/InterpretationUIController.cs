@@ -42,6 +42,25 @@ public class InterpretationUIController : MonoBehaviour
     private string testTopicID = "P01";
 
     private string currentTopicID;
+    private int? viewContextVersion;
+    private bool HasCurrentContext => viewContextVersion == ActiveAssessmentContext.Version &&
+        planManager != null && planManager.CurrentPlan != null;
+
+    internal void InvalidateAssessmentContext()
+    {
+        viewContextVersion = null;
+        currentTopicID = null;
+        ClearOptions();
+        if (customExplanationInput != null)
+        {
+            customExplanationInput.SetTextWithoutNotify("");
+            customExplanationInput.gameObject.SetActive(false);
+        }
+        if (topicTitleText != null) topicTitleText.text = "";
+        if (interpretationQuestionText != null) interpretationQuestionText.text = "";
+        if (feedbackText != null) feedbackText.text = "";
+        if (saveInterpretationButton != null) saveInterpretationButton.interactable = false;
+    }
 
     private readonly List<Toggle> generatedToggles = new List<Toggle>();
 
@@ -110,6 +129,7 @@ public class InterpretationUIController : MonoBehaviour
         }
 
         currentTopicID = topicID;
+        viewContextVersion = ActiveAssessmentContext.Version;
 
         interpretationPanel.SetActive(true);
 
@@ -150,7 +170,11 @@ public class InterpretationUIController : MonoBehaviour
 
             optionToggles.Add(optionID, newToggle);
 
-            newToggle.onValueChanged.AddListener(isOn => OnOptionChanged(optionID, isOn) );
+            newToggle.onValueChanged.AddListener(isOn =>
+            {
+                if (optionToggles.TryGetValue(optionID, out Toggle currentToggle) && currentToggle == newToggle)
+                    OnOptionChanged(optionID, isOn);
+            });
         }
 
         RefreshToggleStates();
@@ -169,6 +193,7 @@ public class InterpretationUIController : MonoBehaviour
         {
             if (toggle != null)
             {
+                toggle.gameObject.SetActive(false);
                 Destroy(toggle.gameObject);
             }
         }
@@ -179,7 +204,7 @@ public class InterpretationUIController : MonoBehaviour
 
     private void OnOptionChanged(string optionID, bool isOn)
     {
-        if (interpretationManager == null ||
+        if (!HasCurrentContext || interpretationManager == null ||
             string.IsNullOrEmpty(currentTopicID))
         {
             return;
@@ -222,7 +247,7 @@ public class InterpretationUIController : MonoBehaviour
 
     private void OnCustomExplanationChanged(string text)
     {
-        if (interpretationManager == null ||
+        if (!HasCurrentContext || interpretationManager == null ||
             string.IsNullOrEmpty(currentTopicID))
         {
             return;
@@ -275,6 +300,9 @@ public class InterpretationUIController : MonoBehaviour
 
     private void OnSaveInterpretationClicked()
     {
+        if (!HasCurrentContext)
+            return;
+
         if (interpretationManager == null ||
             string.IsNullOrEmpty(currentTopicID) ||
             feedbackText == null)

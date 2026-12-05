@@ -33,7 +33,20 @@ public class ReflectionManager : MonoBehaviour
     public ReflectionStage currentStage = ReflectionStage.Awareness;
 
     private bool isWaitingForStageTransition;
+    private PersonalDevelopmentPlanData reflectionPlan;
+    private bool HasCurrentPlan => reflectionPlan != null && planManager != null &&
+        planManager.CurrentPlan == reflectionPlan;
 
+    internal void InvalidateAssessmentContext()
+    {
+        reflectionPlan = null;
+        currentQuestions.Clear();
+        currentQuestionIndex = -1;
+        currentTopicID = null;
+        currentReflectionStage = null;
+        currentStage = ReflectionStage.Awareness;
+        isWaitingForStageTransition = false;
+    }
 
 
     public List<ReflectionQuestion> GetQuestionsForTopic( string topicID, string reflectionStage)
@@ -115,6 +128,7 @@ public class ReflectionManager : MonoBehaviour
         currentTopicID = topicID;
         currentReflectionStage = reflectionStage;
         currentQuestionIndex = 0;
+        reflectionPlan = planManager.CurrentPlan;
 
         Debug.Log( "Reflexión iniciada. Preguntas: " + currentQuestions.Count );
 
@@ -123,7 +137,7 @@ public class ReflectionManager : MonoBehaviour
 
     public ReflectionQuestion GetCurrentQuestion()
     {
-        if (currentQuestionIndex < 0 ||
+        if (!HasCurrentPlan || currentQuestionIndex < 0 ||
             currentQuestionIndex >= currentQuestions.Count)
         {
             return null;
@@ -203,7 +217,7 @@ public class ReflectionManager : MonoBehaviour
 
     public bool MoveToNextQuestion()
     {
-        if (currentQuestionIndex < 0 || currentQuestionIndex >= currentQuestions.Count)
+        if (GetCurrentQuestion() == null)
         {
             return false;
         }
@@ -223,7 +237,7 @@ public class ReflectionManager : MonoBehaviour
 
     public bool IsReflectionCompleted()
     {
-        return currentQuestions.Count > 0 && currentQuestionIndex >= currentQuestions.Count;
+        return HasCurrentPlan && currentQuestions.Count > 0 && currentQuestionIndex >= currentQuestions.Count;
     }
 
     public bool StartStage(string topicID, ReflectionStage stage)
@@ -261,7 +275,7 @@ public class ReflectionManager : MonoBehaviour
 
     public bool ContinueToNextStage()
     {
-        if (!isWaitingForStageTransition)
+        if (!IsWaitingForStageTransition())
         {
             Debug.LogWarning( "No se puede avanzar: la etapa actual no ha terminado.");
 
@@ -312,7 +326,7 @@ public class ReflectionManager : MonoBehaviour
 
     public bool IsWaitingForStageTransition()
     {
-        return isWaitingForStageTransition;
+        return HasCurrentPlan && isWaitingForStageTransition;
     }
 
 

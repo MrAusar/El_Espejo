@@ -5,11 +5,15 @@ public static class AssessmentIdentity
 {
     private const string AssessmentIDKey ="EspejoGerente_CurrentAssessmentID";
 
+    public static bool TryGetStoredAssessmentID(out string assessmentID)
+    {
+        assessmentID = PlayerPrefs.GetString(AssessmentIDKey, "");
+        return !string.IsNullOrWhiteSpace(assessmentID);
+    }
+
     public static string GetCurrentAssessmentID()
     {
-        string assessmentID =PlayerPrefs.GetString(AssessmentIDKey, "");
-
-        if (string.IsNullOrWhiteSpace(assessmentID))
+        if (!TryGetStoredAssessmentID(out string assessmentID))
         {
             assessmentID = Guid.NewGuid().ToString();
 
